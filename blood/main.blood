@@ -1,0 +1,725 @@
+/// One Billion Row Challenge in safe Blood: no `std.Unsafe`, no foreign code.
+///
+/// Workers claim 2 MiB file blocks from an atomic counter and map, scan and unmap each one. Eight
+/// interleaved cursors take one row each per iteration, so names are matched and values parsed in
+/// AVX2 lanes. Names up to 31 bytes live in `Slot`s, longer ones in `LongTable`.
+/// Every row must be a name of 1..=100 bytes, ';', a value matching `-?\d?\d\.\d` and a newline,
+/// which only the last row may omit. Anything else is refused with exit code 2. UTF-8 is not
+/// checked, and the file must not shrink while it is being read.
+namespace bloodline
+
+/// A block covers `CORE` bytes plus the row that crosses its end, so every row starts below
+/// `SPAN`. Views are at least `VIEW` long: `p & SPAN_MASK` plus 64 bytes is always in bounds.
+priv const SPAN: u64 = 1 << 21
+priv const SPAN_MASK: u64 = SPAN - 1
+priv const CORE: u64 = SPAN - 4096
+priv const VIEW: u64 = SPAN + 4096
+
+priv const SLOT_BITS: u64 = 15
+priv const SLOTS: u64 = 1 << SLOT_BITS
+priv const SLOT_MASK: u64 = SLOTS - 1
+
+priv const FIRST_SEED: u32 = 0x9e37_79b1
+priv const HASH_SHIFT: u32 = 32 - 15
+/// Longest row with a name `Slot.key` can hold: 31 bytes, ';', "-99.9" and the newline.
+priv const SHORT_ROW: u32 = 38
+priv const ABSENT: u32 = 0xffff_ffff
+/// Longest valid name, and longest valid row with its newline.
+priv const NAME_MAX: u64 = 100
+priv const ROW_MAX: u64 = 107
+/// Returned as the next row after a bad one: at or past every cursor's end, so scanning stops.
+priv const STOP: u64 = SPAN
+priv const RESEED_TRIES: u32 = 200
+
+/// Slots hold each value as one `u32`: tenths plus `BIAS`, with bit 31 always set. Adding it to
+/// `Slot.packed` therefore bumps the count (bits 31 and up) and the biased sum (below) at once.
+/// The sum must stay under 2^31, so slots are drained every `DRAIN_BLOCKS` blocks:
+/// 4 MiB / 6 bytes per row * 1999 = 1.4e9.
+priv const BIAS: i64 = 1000
+priv const COUNT_SHIFT: u64 = 31
+priv const COUNT_ONE: u32 = 1 << 31
+priv const DRAIN_BLOCKS: u64 = 2
+
+/// 33 set bytes then zeros. Loading 32 bytes at `32 - len` keeps a name and its ';'.
+/// With no ';' in the first 32 bytes `len` is 32 and nothing is masked off.
+priv const KEEP: [u8; 72] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+/// Names up to 31 bytes, stored with their ';'. A free slot holds 32 ';', which no name can equal.
+@repr(C)
+@align(64)
+@derive(Copy)
+priv struct Slot {
+    priv key: simd<u8, 32>,
+    priv packed: u64,
+    priv sum: i64,
+    priv count: u64,
+    priv min: u32,
+    priv max: u32,
+}
+
+@derive(Copy)
+priv struct Agg {
+    priv sum: i64,
+    priv count: u64,
+    priv min: i32,
+    priv max: i32,
+}
+
+@derive(Copy)
+priv struct LongName {
+    priv hash: u64,
+    priv at: u64,
+    priv len: u64,
+    priv agg: Agg,
+}
+
+/// Names of 32 bytes and up: `index` holds positions in `rows` plus one, 0 where free.
+priv struct LongTable {
+    priv index: Vec<u32>,
+    priv rows: Vec<LongName>,
+    priv names: Vec<u8>,
+}
+
+priv struct Table {
+    priv slots: buf<Slot>,
+    priv used: Vec<u32>,
+    priv long: LongTable,
+    priv seed: u32,
+    /// Names that are not in their home slot; each one costs a slow group in `scan`.
+    priv displaced: u64,
+    priv reseeded_at: u64,
+    /// Set once a row is malformed.
+    priv bad: bool,
+}
+
+@derive(Copy)
+priv struct Job {
+    priv fd: std.os.BorrowedFd,
+    priv len: u64,
+    priv blocks: u64,
+}
+
+priv fn free_slot() -> Slot {
+    Slot { key: std.simd.u8x32.splat(';'), packed: 0, sum: 0, count: 0, min: std.u32.MAX, max: 0 }
+}
+
+priv fn Table.new() -> Table {
+    Table {
+        slots: std.buf.filled<Slot>(SLOTS, free_slot()),
+        used: Vec.with_capacity(1024),
+        long: LongTable { index: [], rows: [], names: [] },
+        seed: FIRST_SEED,
+        displaced: 0,
+        reseeded_at: 0,
+        bad: false,
+    }
+}
+
+priv fn add_agg(mut m: Map<Vec<u8>, Agg>, name: [u8], a: Agg) {
+    if m.index_of_slice_opt(name) is .Some(i) {
+        let values: [Agg] = m.values_view_mut()
+        values[i].sum += a.sum
+        values[i].count += a.count
+        values[i].min = std.num.min(values[i].min, a.min)
+        values[i].max = std.num.max(values[i].max, a.max)
+    } else {
+        m.insert(name.to_vec(), a)
+    }
+}
+
+/// Value in tenths and the offset just past its newline, from the 8 bytes after ';'.
+@inline(always)
+@overflow(wrap)
+priv fn parse_value(w: u64) -> (i64, u64) {
+    let dot: u64 = (~w & 0x10101000).trailing_zeros()
+    let sign: i64 = (~w << 59).to_i64() >> 63
+    let digits: u64 = ((w & ~(sign.to_u64() & 0xff)) << ((28 - dot) & 63)) & 0x0f000f0f00
+    let abs: i64 = (((digits * 0x640a0001) >> 32) & 0x3ff).to_i64()
+    ((abs ^ sign) - sign, (dot >> 3) + 3)
+}
+
+/// Whether the 8 bytes after a ';' start with a well-formed value and its newline.
+@overflow(wrap)
+priv fn value_ok(w: u64) -> bool {
+    let u = if (w & 0xff) == 0x2d { w >> 8 } else { w }
+    // Pad "d.d" to "0d.d", then compare all five bytes with "00.0\n" at once.
+    let x = (if (u & 0x1000) == 0 { (u << 8) | 0x30 } else { u }) ^ 0x0a_302e_3030
+    ((x & 0xff_f0ff_f0f0) | (((x & 0x0f00_0f0f) + 0x0600_0606) & 0x1000_1010)) == 0
+}
+
+/// Scalar twin of the hash in `scan_known`: both must agree on every name.
+@inline(always)
+@overflow(wrap)
+priv fn hash_name(key: simd<u8, 32>, seed: u32) -> u64 {
+    let word = key_word(key, 0) ^ key_word(key, 8)
+    (((word.to_u32() ^ ((word >> 32).to_u32() << 3)) * seed) >> HASH_SHIFT).to_u64()
+}
+
+@inline(always)
+@overflow(wrap)
+/// `v` is biased and carries the count bit.
+priv fn bump(mut slots: [Slot], i: u64, v: u32) {
+    slots[i].packed += v.to_u64()
+    if v < slots[i].min { slots[i].min = v }
+    if v > slots[i].max { slots[i].max = v }
+}
+
+/// Slot of `key`, probing from `home` and claiming a free slot for a new name.
+@overflow(wrap)
+priv fn find_slot(mut t: Table, key: simd<u8, 32>, home: u64) -> u64 {
+    let free = std.simd.u8x32.splat(';')
+    let slots: [Slot] = t.slots.slice_mut(0, SLOTS)
+    let i = home & SLOT_MASK
+    loop {
+        if (slots[i].key == key).all() { return i }
+        if (slots[i].key == free).all() {
+            assert t.used.len() + 1 < SLOTS
+            slots[i].key = key
+            t.used.push(i.to_u32())
+            if i != home { t.displaced += 1 }
+            return i
+        }
+        i = (i + 1) & SLOT_MASK
+    }
+}
+
+/// Aggregates the row at `at` without assumptions about its name; returns the next row.
+@overflow(wrap)
+priv fn step(data: [u8], keep: [u8], at: u64, mut t: Table) -> u64 {
+    let raw = std.simd.u8x32.load(data, at)
+    let len = semi_at(raw)
+    if len < 32 {
+        let n = len.to_u64()
+        let lines = (raw == std.simd.u8x32.splat('\n')).bitmask()
+        if n == 0 || lines.trailing_zeros() < len || !value_ok(std.bytes.load_u64_le(data, at + n + 1)) {
+            t.bad = true
+            return STOP
+        }
+        let key = name_key(raw, keep, len)
+        let (value, skip) = parse_value(std.bytes.load_u64_le(data, at + n + 1))
+        let i = find_slot(mut t, key, hash_name(key, t.seed))
+        bump(mut t.slots.slice_mut(0, SLOTS), i, (value + BIAS).to_u32() | COUNT_ONE)
+        return at + n + 1 + skip
+    }
+    let semi = at + 32
+    let tail = semi_at(std.simd.u8x32.load(data, semi))
+    while tail == 32 && semi - at <= NAME_MAX {
+        semi += 32
+        tail = semi_at(std.simd.u8x32.load(data, semi))
+    }
+    semi += tail.to_u64()
+    if semi - at > NAME_MAX || data.find_byte(at, semi, '\n') < semi || !value_ok(std.bytes.load_u64_le(data, semi + 1)) {
+        t.bad = true
+        return STOP
+    }
+    let (value, skip) = parse_value(std.bytes.load_u64_le(data, semi + 1))
+    add_long(mut t.long, data, at, semi - at, value)
+    semi + 1 + skip
+}
+
+@overflow(wrap)
+priv fn add_long(mut t: LongTable, data: [u8], at: u64, len: u64, value: i64) {
+    if t.index.is_empty() { t.index = Vec.filled(SLOTS, 0) }
+    // `len >= 32`, so the last word may overlap the one before it but not leave the name.
+    let hash = std.bytes.load_u64_le(data, at + len - 8) ^ len
+    let w: u64 = 0
+    while w + 8 <= len {
+        hash = (hash ^ std.bytes.load_u64_le(data, at + w)) * 0x9e37_79b9_7f4a_7c15
+        hash ^= hash >> 32
+        w += 8
+    }
+    let v = value.to_i32()
+    let i = hash & SLOT_MASK
+    loop {
+        let n = t.index[i].to_u64()
+        if n == 0 { break }
+        let row: LongName = t.rows[n - 1]
+        if row.hash == hash && row.len == len && t.names[row.at..row.at + len].eq(data[at..at + len]) {
+            t.rows[n - 1].agg.sum += value
+            t.rows[n - 1].agg.count += 1
+            if v < row.agg.min { t.rows[n - 1].agg.min = v }
+            if v > row.agg.max { t.rows[n - 1].agg.max = v }
+            return
+        }
+        i = (i + 1) & SLOT_MASK
+    }
+    assert t.rows.len() + 1 < SLOTS
+    t.rows.push(LongName { hash, at: t.names.len(), len, agg: Agg { sum: value, count: 1, min: v, max: v } })
+    t.names.push_bytes(data[at..at + len])
+    t.index[i] = t.rows.len().to_u32()
+}
+
+@inline(never)
+priv fn finish(data: [u8], keep: [u8], from: u64, end: u64, mut t: Table) {
+    let p = from
+    while p < end { p = step(data, keep, p, mut t) }
+}
+
+/// Looks for a seed that gives every name seen so far its own slot, and moves the table to the
+/// best one found. The search only runs when names collide, and again once their number doubles.
+@overflow(wrap)
+priv fn reseed(mut t: Table) {
+    if t.displaced == 0 || t.used.len() < t.reseeded_at * 2 { return }
+    t.reseeded_at = t.used.len()
+    drain(mut t)
+    let rows: Vec<Slot> = Vec.with_capacity(t.used.len())
+    for n in 0..t.used.len() {
+        let i = t.used[n].to_u64()
+        rows.push(t.slots[i])
+        t.slots[i] = free_slot()
+    }
+    let owner: Vec<u32> = Vec.filled(SLOTS, 0)
+    let best = t.seed
+    let fewest = std.u64.MAX
+    let seed = FIRST_SEED
+    for round in 1..=RESEED_TRIES {
+        let clashes: u64 = 0
+        for n in 0..rows.len() {
+            let i = hash_name(rows[n].key, seed)
+            if owner[i] == round { clashes += 1 }
+            owner[i] = round
+        }
+        if clashes < fewest {
+            fewest = clashes
+            best = seed
+        }
+        // Hopeless with this many names: keep the best of a few.
+        if fewest == 0 || (round >= 8 && fewest > 16) { break }
+        seed = seed * 0x915f_77f5 + 2
+    }
+    t.seed = best
+    t.used.clear()
+    t.displaced = 0
+    for n in 0..rows.len() {
+        let i = find_slot(mut t, rows[n].key, hash_name(rows[n].key, best))
+        t.slots[i] = rows[n]
+    }
+}
+
+@inline(always)
+priv fn semi_at(raw: simd<u8, 32>) -> u32 {
+    (raw == std.simd.u8x32.splat(';')).bitmask().trailing_zeros()
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn name_key(raw: simd<u8, 32>, keep: [u8], len: u32) -> simd<u8, 32> {
+    raw & std.simd.u8x32.load(keep, 32 - len.to_u64())
+}
+
+/// The low and high halves of eight words, one lane per word. Storing the words in this order
+/// lets LLVM do both splits with one in-lane shuffle each.
+@inline(always)
+@overflow(wrap)
+priv fn halves(w: [u64; 8]) -> (simd<u32, 8>, simd<u32, 8>) {
+    let m: [u8; 64] = [0; 64]
+    std.bytes.store_u64_le_slice(mut m[0..64], 0, w[0])
+    std.bytes.store_u64_le_slice(mut m[0..64], 8, w[1])
+    std.bytes.store_u64_le_slice(mut m[0..64], 16, w[4])
+    std.bytes.store_u64_le_slice(mut m[0..64], 24, w[5])
+    std.bytes.store_u64_le_slice(mut m[0..64], 32, w[2])
+    std.bytes.store_u64_le_slice(mut m[0..64], 40, w[3])
+    std.bytes.store_u64_le_slice(mut m[0..64], 48, w[6])
+    std.bytes.store_u64_le_slice(mut m[0..64], 56, w[7])
+    let x: [u32; 8] = std.simd.u32x8.load(m[0..64], 0).to_array()
+    let y: [u32; 8] = std.simd.u32x8.load(m[0..64], 32).to_array()
+    (
+        std.simd.u32x8.from_array([x[0], x[2], y[0], y[2], x[4], x[6], y[4], y[6]]),
+        std.simd.u32x8.from_array([x[1], x[3], y[1], y[3], x[5], x[7], y[5], y[7]]),
+    )
+}
+
+@inline(always)
+priv fn key_word(key: simd<u8, 32>, at: u64) -> u64 {
+    let m: [u8; 32] = [0; 32]
+    std.simd.u8x32.store(key, mut m[0..32], 0)
+    std.bytes.load_u64_le(m[0..32], at)
+}
+
+/// Scans the whole rows in `data[start..end]` with eight cursors, one row each per iteration.
+@inline(never)
+@overflow(wrap)
+priv fn scan(data: [u8], start: u64, end: u64, mut t: Table) {
+    let table: [u8; 72] = KEEP
+    let keep: [u8] = table[0..72]
+    let pos: [u32; 8] = [0; 8]
+    let stop: [u32; 8] = [0; 8]
+    let at = start
+    for c in 0..8u64 {
+        pos[c] = at.to_u32()
+        at = if c == 7 { end } else { std.num.max(at, next_row(data, start + (end - start) * (c + 1) / 8, end)) }
+        stop[c] = at.to_u32()
+    }
+    loop {
+        // Rows `scan_known` accepts are at most `SHORT_ROW` bytes, so no cursor can pass its end
+        // within `rounds` iterations and the hot loop needs no check of its own.
+        let least = std.u32.MAX
+        for c in 0..8u64 { least = std.num.min(least, stop[c] - std.num.min(pos[c], stop[c])) }
+        let rounds = least / SHORT_ROW
+        if rounds == 0 { break }
+        let outcome = scan_known(data, keep, mut pos, rounds, t.seed, mut t.slots.slice_mut(0, SLOTS))
+        if outcome is .Malformed {
+            t.bad = true
+            return
+        }
+        if outcome is .Unknown {
+            // Unknown names cluster (a fresh table, or a file full of long ones): do a few rows.
+            for c in 0..8u64 {
+                for _ in 0..8u64 {
+                    if pos[c] < stop[c] { pos[c] = step(data, keep, pos[c].to_u64(), mut t).to_u32() }
+                }
+            }
+        }
+    }
+    for c in 0..8u64 { finish(data, keep, pos[c].to_u64(), stop[c].to_u64(), mut t) }
+}
+
+/// Slots of the names at `at`, or `ABSENT` in lane 0 if any is new or longer than a slot holds.
+@inline(never)
+@overflow(wrap)
+priv fn lookup_group(data: [u8], keep: [u8], at: [u64; 8], seed: u32, slots: [Slot]) -> [u32; 8] {
+    assert data.len() >= VIEW && slots.len() == SLOTS && keep.len() == 72
+    let free = std.simd.u8x32.splat(';')
+    let out: [u32; 8] = [0; 8]
+    for c in 0..8u64 {
+        let raw = std.simd.u8x32.load(data, at[c] & SPAN_MASK)
+        let len = semi_at(raw)
+        if len == 32 { return [ABSENT; 8] }
+        let key = name_key(raw, keep, len)
+        let i = hash_name(key, seed) & SLOT_MASK
+        while !(slots[i].key == key).all() {
+            if (slots[i].key == free).all() { return [ABSENT; 8] }
+            i = (i + 1) & SLOT_MASK
+        }
+        out[c] = i.to_u32()
+    }
+    out
+}
+
+@derive(Copy)
+priv enum ScanEnd { Done, Unknown, Malformed }
+
+/// The hot loop: up to `rounds` rows per cursor. Returns `Unknown`, with `pos` at the start
+/// of the current group, on meeting a name that has no slot. Names in slots were validated when
+/// they were added, so only values are checked here, once for all rounds.
+@inline(never)
+@overflow(wrap)
+priv fn scan_known(data: [u8], keep: [u8], mut pos: [u32; 8], rounds: u32, seed: u32, mut slots: [Slot]) -> ScanEnd {
+    assert data.len() >= VIEW && slots.len() == SLOTS && keep.len() == 72
+    let c0 = pos[0]
+    let c1 = pos[1]
+    let c2 = pos[2]
+    let c3 = pos[3]
+    let c4 = pos[4]
+    let c5 = pos[5]
+    let c6 = pos[6]
+    let c7 = pos[7]
+    let zero = std.simd.u32x8.splat(0)
+    let one = std.simd.u32x8.splat(1)
+    let byte = std.simd.u32x8.splat(0xff)
+    let s8 = std.simd.u32x8.splat(8)
+    let s16 = std.simd.u32x8.splat(16)
+    let s24 = std.simd.u32x8.splat(24)
+    let value: [u32; 16] = [0; 16]
+    let skip: [u32; 16] = [0; 16]
+    // Both offsets are 0, but LLVM cannot tell. That makes it pass lanes to scalar code with one
+    // vector store and eight loads, not eight extracts that all compete for port 5.
+    let put: u64 = std.u64.black_box(0) & 7
+    let get: u64 = std.u64.black_box(0) & 7
+    let left = rounds
+    let known = true
+    let wrong = zero
+    while left > 0 {
+        let p0 = c0.to_u64() & SPAN_MASK
+        let p1 = c1.to_u64() & SPAN_MASK
+        let p2 = c2.to_u64() & SPAN_MASK
+        let p3 = c3.to_u64() & SPAN_MASK
+        let p4 = c4.to_u64() & SPAN_MASK
+        let p5 = c5.to_u64() & SPAN_MASK
+        let p6 = c6.to_u64() & SPAN_MASK
+        let p7 = c7.to_u64() & SPAN_MASK
+        let r0 = std.simd.u8x32.load(data, p0)
+        let r1 = std.simd.u8x32.load(data, p1)
+        let r2 = std.simd.u8x32.load(data, p2)
+        let r3 = std.simd.u8x32.load(data, p3)
+        let r4 = std.simd.u8x32.load(data, p4)
+        let r5 = std.simd.u8x32.load(data, p5)
+        let r6 = std.simd.u8x32.load(data, p6)
+        let r7 = std.simd.u8x32.load(data, p7)
+        let n0 = semi_at(r0)
+        let n1 = semi_at(r1)
+        let n2 = semi_at(r2)
+        let n3 = semi_at(r3)
+        let n4 = semi_at(r4)
+        let n5 = semi_at(r5)
+        let n6 = semi_at(r6)
+        let n7 = semi_at(r7)
+        let k0 = name_key(r0, keep, n0)
+        let k1 = name_key(r1, keep, n1)
+        let k2 = name_key(r2, keep, n2)
+        let k3 = name_key(r3, keep, n3)
+        let k4 = name_key(r4, keep, n4)
+        let k5 = name_key(r5, keep, n5)
+        let k6 = name_key(r6, keep, n6)
+        let k7 = name_key(r7, keep, n7)
+        let (lo, hi) = halves([
+            key_word(k0, 0),
+            key_word(k1, 0),
+            key_word(k2, 0),
+            key_word(k3, 0),
+            key_word(k4, 0),
+            key_word(k5, 0),
+            key_word(k6, 0),
+            key_word(k7, 0),
+        ])
+        let (lo2, hi2) = halves([
+            key_word(k0, 8),
+            key_word(k1, 8),
+            key_word(k2, 8),
+            key_word(k3, 8),
+            key_word(k4, 8),
+            key_word(k5, 8),
+            key_word(k6, 8),
+            key_word(k7, 8),
+        ])
+        let mixed = (lo ^ lo2) ^ ((hi ^ hi2) << std.simd.u32x8.splat(3))
+        let homes: [u32; 8] = ((mixed * std.simd.u32x8.splat(seed)) >> std.simd.u32x8.splat(HASH_SHIFT)).to_array()
+        let i0 = homes[0].to_u64() & SLOT_MASK
+        let i1 = homes[1].to_u64() & SLOT_MASK
+        let i2 = homes[2].to_u64() & SLOT_MASK
+        let i3 = homes[3].to_u64() & SLOT_MASK
+        let i4 = homes[4].to_u64() & SLOT_MASK
+        let i5 = homes[5].to_u64() & SLOT_MASK
+        let i6 = homes[6].to_u64() & SLOT_MASK
+        let i7 = homes[7].to_u64() & SLOT_MASK
+        let diff = (slots[i0].key ^ k0) | (slots[i1].key ^ k1) | (slots[i2].key ^ k2) | (slots[i3].key ^ k3) | (slots[i4].key ^ k4) | (slots[i5].key ^ k5) | (slots[i6].key ^ k6) | (slots[i7].key ^ k7)
+        if !(diff == std.simd.u8x32.splat(0)).all() {
+            let found = lookup_group(data, keep, [p0, p1, p2, p3, p4, p5, p6, p7], seed, slots)
+            if found[0] == ABSENT {
+                known = false
+                break
+            }
+            i0 = found[0].to_u64() & SLOT_MASK
+            i1 = found[1].to_u64() & SLOT_MASK
+            i2 = found[2].to_u64() & SLOT_MASK
+            i3 = found[3].to_u64() & SLOT_MASK
+            i4 = found[4].to_u64() & SLOT_MASK
+            i5 = found[5].to_u64() & SLOT_MASK
+            i6 = found[6].to_u64() & SLOT_MASK
+            i7 = found[7].to_u64() & SLOT_MASK
+        }
+        // Eight bytes from each ';'. Dropping it and any '-' leaves "d.d\n" or "dd.d".
+        let (a, b) = halves([
+            std.bytes.load_u64_le(data, p0 + n0.to_u64()),
+            std.bytes.load_u64_le(data, p1 + n1.to_u64()),
+            std.bytes.load_u64_le(data, p2 + n2.to_u64()),
+            std.bytes.load_u64_le(data, p3 + n3.to_u64()),
+            std.bytes.load_u64_le(data, p4 + n4.to_u64()),
+            std.bytes.load_u64_le(data, p5 + n5.to_u64()),
+            std.bytes.load_u64_le(data, p6 + n6.to_u64()),
+            std.bytes.load_u64_le(data, p7 + n7.to_u64()),
+        ])
+        let neg = ((a >> s8) & byte) == std.simd.u32x8.splat('-')
+        let text = std.simd.u32x8.select(neg, (a >> s16) | (b << s16), (a >> s8) | (b << s24))
+        // Bit 12 is set for a digit in the second byte and clear for the '.'.
+        let short = (text & std.simd.u32x8.splat(0x1000)) == zero
+        // "0d.d" or "dd.d", xored with "00.0": digits become 0..=9 and the '.' becomes 0.
+        let x = std.simd.u32x8.select(short, (text << s8) | std.simd.u32x8.splat(0x30), text) ^ std.simd.u32x8.splat(0x302e_3030)
+        let digits = x & std.simd.u32x8.splat(0x0f000f0f)
+        let line = std.simd.u32x8.select(short, text >> s24, std.simd.u32x8.select(neg, b >> s16, b >> s8))
+        wrong = wrong | (x & std.simd.u32x8.splat(0xf0ff_f0f0)) | ((digits + std.simd.u32x8.splat(0x0600_0606)) & std.simd.u32x8.splat(0x1000_1010)) | ((line ^ std.simd.u32x8.splat('\n')) & byte)
+        let abs = (digits & byte) * std.simd.u32x8.splat(100) + ((digits >> s8) & byte) * std.simd.u32x8.splat(10) + (digits >> s24)
+        let bias = std.simd.u32x8.splat(BIAS.to_u32() | COUNT_ONE)
+        std.simd.u32x8.store_slice(std.simd.u32x8.select(neg, bias - abs, bias + abs), mut value[0..16], put)
+        std.simd.u32x8.store_slice((std.simd.u32x8.splat(5) + std.simd.u32x8.select(neg, one, zero) + std.simd.u32x8.select(short, zero, one)), mut skip[0..16], put)
+        c0 = p0.to_u32() + n0 + skip[get + 0]
+        c1 = p1.to_u32() + n1 + skip[get + 1]
+        c2 = p2.to_u32() + n2 + skip[get + 2]
+        c3 = p3.to_u32() + n3 + skip[get + 3]
+        c4 = p4.to_u32() + n4 + skip[get + 4]
+        c5 = p5.to_u32() + n5 + skip[get + 5]
+        c6 = p6.to_u32() + n6 + skip[get + 6]
+        c7 = p7.to_u32() + n7 + skip[get + 7]
+        bump(mut slots, i0, value[get + 0])
+        bump(mut slots, i1, value[get + 1])
+        bump(mut slots, i2, value[get + 2])
+        bump(mut slots, i3, value[get + 3])
+        bump(mut slots, i4, value[get + 4])
+        bump(mut slots, i5, value[get + 5])
+        bump(mut slots, i6, value[get + 6])
+        bump(mut slots, i7, value[get + 7])
+        left -= 1
+    }
+    pos = [c0, c1, c2, c3, c4, c5, c6, c7]
+    if !(wrong == zero).all() { return .Malformed }
+    if known { .Done } else { .Unknown }
+}
+
+/// Start of the first row that begins after `at`, or `end`.
+priv fn next_row(data: [u8], at: u64, end: u64) -> u64 {
+    std.num.min(data.find_byte(at, end, '\n') + 1, end)
+}
+
+@overflow(wrap)
+priv fn drain(mut t: Table) {
+    let slots: [Slot] = t.slots.slice_mut(0, SLOTS)
+    for n in 0..t.used.len() {
+        let i = t.used[n].to_u64()
+        let count = slots[i].packed >> COUNT_SHIFT
+        slots[i].count += count
+        slots[i].sum += (slots[i].packed & (COUNT_ONE.to_u64() - 1)).to_i64() - count.to_i64() * BIAS
+        slots[i].packed = 0
+    }
+}
+
+/// Scans the rows of block `b`: those that start after its first byte (or at 0) up to its end.
+priv fn scan_block(data: [u8], have: u64, b: u64, job: Job, mut t: Table) {
+    let last = b + 1 == job.blocks
+    let start = if b == 0 { 0 } else { next_row(data, 0, have) }
+    let end = if last { have } else { next_row(data, CORE, have) }
+    // A longer gap means a row over the limit; it could also run past what `scan` can address.
+    if start > ROW_MAX || (!last && end > CORE + ROW_MAX) {
+        t.bad = true
+        return
+    }
+    if start < end { scan(data, start, end, mut t) }
+    if !t.bad { reseed(mut t) }
+}
+
+priv fn work(job: Job, next: std.sync.Atomic<u64>) -> Table needs { std.os.Libc } fails { std.os.Errno } {
+    let t = Table.new()
+    let done: u64 = 0
+    loop {
+        let b = next.fetch_add(1, std.sync.Ordering.Relaxed)
+        if b >= job.blocks { break }
+        let from = b * CORE
+        if job.len - from >= VIEW {
+            let map = job.fd.mmap_ro_fd_at(from, VIEW)?
+            scan_block(map.view_of(), VIEW, b, job, mut t)
+            std.ReadMap.close(move map)?
+        } else {
+            // Loads may run past the last row, so pad the file's tail. Newlines
+            // also complete a last row that has none.
+            let tail = std.bytes.Bytes.with_capacity(VIEW)
+            while tail.len() < job.len - from {
+                let n = tail.read_at(job.fd.raw_fd(), from + tail.len(), job.len - from - tail.len())?
+                if n == 0 { fail std.os.Errno { code: 5 } }
+            }
+            tail.resize(VIEW, '\n')
+            scan_block(tail.view_of(), job.len - from, b, job, mut t)
+        }
+        if t.bad { break }
+        done += 1
+        if done % DRAIN_BLOCKS == 0 { drain(mut t) }
+    }
+    drain(mut t)
+    t
+}
+
+/// Undoes the encoding of `Slot.min` and `Slot.max`.
+priv fn tenths(v: u32) -> i32 { (v & (COUNT_ONE - 1)).to_i32() - BIAS.to_i32() }
+
+priv fn merge(tables: Vec<Table>) -> Map<Vec<u8>, Agg> {
+    let all: Map<Vec<u8>, Agg> = Map.new()
+    for t in tables {
+        for n in 0..t.used.len() {
+            let s: Slot = t.slots[t.used[n].to_u64()]
+            let name: [u8; 32] = s.key.to_array()
+            let len = std.bytes.find_byte(name[0..32], 0, 32, ';')
+            add_agg(mut all, name[0..len], Agg { sum: s.sum, count: s.count, min: tenths(s.min), max: tenths(s.max) })
+        }
+        for n in 0..t.long.rows.len() {
+            let row: LongName = t.long.rows[n]
+            add_agg(mut all, t.long.names[row.at..row.at + row.len], row.agg)
+        }
+    }
+    all
+}
+
+/// Nearest tenth, ties toward positive infinity, as Java's `Math.round`.
+priv fn mean(sum: i64, count: u64) -> i64 {
+    let c = count.to_i64()
+    let n = sum * 2 + c
+    let q = n / (c * 2)
+    if n % (c * 2) < 0 { q - 1 } else { q }
+}
+
+priv fn put(mut out: std.bytes.Bytes, tenths: i64) {
+    if tenths < 0 { out.push_byte('-') }
+    let v: u64 = (if tenths < 0 { -tenths } else { tenths }).to_u64()
+    out.push_u64(v / 10)
+    out.push_byte('.')
+    out.push_byte('0' + (v % 10).to_u8())
+}
+
+priv fn render(all: Map<Vec<u8>, Agg>) -> std.bytes.Bytes {
+    let names: [Vec<u8>] = all.keys_view()
+    let order: Vec<u64> = Vec.with_capacity(names.len())
+    for i in 0..names.len() { order.push(i) }
+    order.sort_by { a, b => std.bytes.cmp(names[a], names[b]) }
+    let out = std.bytes.Bytes.with_capacity(names.len() * 48 + 8)
+    out.push_byte('{')
+    for n in 0..order.len() {
+        if n > 0 { out.push_bytes(b", ") }
+        let a: Agg = all.values_view()[order[n]]
+        out.push_bytes(names[order[n]])
+        out.push_byte('=')
+        put(mut out, a.min.to_i64())
+        out.push_byte('/')
+        put(mut out, mean(a.sum, a.count))
+        out.push_byte('/')
+        put(mut out, a.max.to_i64())
+    }
+    out.push_bytes(b"}\n")
+    out
+}
+
+priv fn work_all(rest: u64, job: Job, next: std.sync.Atomic<u64>, mut outs: Vec<Table>) needs { std.os.Libc, std.tasks.Tasks } fails { std.os.Errno } {
+    if rest == 0 {
+        outs.push(work(job, next)?)
+        return
+    }
+    scope {
+        let t = fork { work(job, next)? }
+        let others = try work_all(rest - 1, job, next, mut outs)
+        outs.push(std.tasks.Task.join(move t)?)
+        others?
+    }
+}
+
+@derive(Copy)
+priv struct BadInput {}
+
+priv fn run(path: str) needs { std.os.Libc, std.tasks.Tasks } fails { std.os.Errno, BadInput } {
+    let fd = std.os.open(path, std.os.O_RDONLY, 0)?
+    defer std.os.close_quiet(move fd)
+    let size = std.sys.stat_size(fd.fstat()?)
+    let len: u64 = if size < 0 { 0 } else { size.to_u64() }
+    let job = Job { fd: fd.borrow(), len, blocks: (len + CORE - 1) / CORE }
+    let outs: Vec<Table> = []
+    if len > 0 {
+        let next: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(0)
+        let workers = std.num.clamp(std.tasks.Tasks.width(), 1, std.num.min(job.blocks, 64))
+        work_all(workers - 1, job, next, mut outs)?
+    }
+    for t in outs {
+        if t.bad { fail BadInput {} }
+    }
+    std.os.write_raw_all(1, render(merge(outs)))?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
+        let path = std.sys.Env.arg(0) ?? "measurements.txt"
+        try { run(path)?; 0 } catch {
+            BadInput {} => { std.sys.Stdio.eprintln("bloodline: $path: malformed row"); 2 }
+            std.os.Errno { code } => { std.sys.Stdio.eprintln("bloodline: $path: errno $code"); 2 }
+        }
+    }
+}

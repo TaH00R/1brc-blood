@@ -1,0 +1,41 @@
+2026-12-30T08:31:08+05:30
+ 08:31:08 up 3 days,  1:50,  1 user,  load average: 1.49, 5.97, 5.44
+== 100m cached, 40 rounds
+build/bloodline        median    75.6  min    70.0  p25    73.5 ms   user   610 sys  130
+build/novalidate       median    72.9  min    68.6  p25    70.7 ms   user   570 sys  140
+build/ref_blood        median    83.2  min    75.4  p25    79.9 ms   user   600 sys  130
+build/ref_c            median   134.5  min   128.9  p25   132.9 ms   user  1040 sys  100
+build/ref_rust         median   134.7  min   130.0  p25   132.5 ms   user  1060 sys  100
+== 10k_50m cached, 15 rounds
+build/bloodline        median   137.0  min   129.6  p25   133.6 ms   user  1240 sys  120
+build/novalidate       median   147.6  min   131.4  p25   136.6 ms   user  1280 sys  120
+build/ref_blood        median   236.1  min   220.1  p25   229.3 ms   user  2140 sys  110
+build/ref_c            median   158.7  min   148.9  p25   154.8 ms   user  1390 sys   70
+build/ref_rust         median   161.0  min   153.5  p25   157.2 ms   user  1420 sys   80
+== 10klong_20m cached, 15 rounds
+build/bloodline        median   181.8  min   175.8  p25   179.0 ms   user  1790 sys  110
+build/novalidate       median   174.1  min   169.3  p25   170.5 ms   user  1690 sys  110
+build/ref_blood        median   282.8  min   274.8  p25   279.1 ms   user  2790 sys  110
+build/ref_c            median   165.5  min   159.3  p25   163.5 ms   user  1570 sys   80
+build/ref_rust         median   168.4  min   164.0  p25   166.9 ms   user  1610 sys   80
+== 1b cold, 5 rounds
+build/bloodline    median 3.46s  range 3.43-3.63  peak RSS 45 MiB  swapped out 2 MiB/run  correct True
+build/ref_blood    median 3.55s  range 3.29-4.82  peak RSS 310 MiB  swapped out 0 MiB/run  correct True
+build/ref_c        median 4.79s  range 4.49-5.74  peak RSS 8030 MiB  swapped out 249 MiB/run  correct True
+build/ra           median 3.51s  range 3.37-3.65  peak RSS 21 MiB  swapped out 1 MiB/run  correct True
+== 100m, 1 thread pinned to cpu0
+bloodline
+     4,762,035,835      cpu_core/instructions/u                                               
+     1,735,875,407      cpu_core/cycles/u                                                     
+            49,688      cpu_core/branch-misses/u                                              
+       0.874061309 seconds time elapsed
+novalidate
+     4,456,888,254      cpu_core/instructions/u                                               
+     1,457,866,483      cpu_core/cycles/u                                                     
+            43,884      cpu_core/branch-misses/u                                              
+       0.366043532 seconds time elapsed
+ref_blood
+     3,601,314,988      cpu_core/instructions/u                                               
+     1,614,825,006      cpu_core/cycles/u                                                     
+           102,420      cpu_core/branch-misses/u                                              
+       0.419918003 seconds time elapsed
