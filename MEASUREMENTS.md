@@ -354,8 +354,9 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 ## Credit
 
 The eight-cursor SIMD design, the masked 32-byte keys, the vector value parsing and the shuffle
-order come from studying upstream's MIT-licensed `blood_1brc.blood`. The block mapping, seed
-search, lane passing, collision lookup and long-name table are this project's.
+order come from studying upstream's MIT-licensed `blood_1brc.blood`. Upstream also maps the
+file in pieces and packs the row count with the sum. The 2 MiB blocks, seed search, lane passing,
+collision lookup and long-name table are this project's.
 
 ## Reproduce
 

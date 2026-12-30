@@ -77,7 +77,8 @@ gen10k 20000000 100 > data/10klong_20m.txt
 ## Credit
 
 The eight-cursor SIMD design, the masked 32-byte name keys, the vector value parsing and the shuffle
-order come from studying upstream's `blood_1brc.blood`. The block mapping, seed search, lane passing,
+order come from studying upstream's `blood_1brc.blood`. Upstream also maps the
+file in pieces and packs the row count with the sum. The 2 MiB blocks, seed search, lane passing,
 collision lookup and long-name table are this project's.
 
 ## License
