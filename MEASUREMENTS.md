@@ -366,6 +366,8 @@ bench/all.sh                  # the full comparison, about 14 minutes
 python3 bench/warm.py data/100m.txt 40 build/bloodline_blood build/ref_blood build/ref_c build/ref_rust
 ```
 
+`bench/gen10k.c` writes the two 10,000-station files; `README.md` has the commands.
+
 `build.sh` expects Blood in `~/.blood`, and clang, Rust, Go, Node.js and Python on the `PATH`. Zig,
 LDC, Odin, Swift, .NET, the JDK and Julia are the official archives, unpacked in `toolchains/zig`,
 `ldc`, `odin`, `swift`, `dotnet`, `jdk` and `julia`. On Arch-based systems Swift also needs
