@@ -1,0 +1,118 @@
+Each difference between our Blood solver and upstream's, measured on its own (bench/differences.py).
+The laptop was in use. Programs were interleaved in shuffled order.
+2026-12-30T10:31:22+05:30
+ 10:31:22 up 3 days,  3:50,  1 user,  load average: 5.46, 2.30, 3.23
+== 100m cached, pass 1, 14 rounds
+build/bloodline_blood  median    71.0  min    68.9  p25    69.3 ms   user   620 sys  110
+build/ref_blood        median    80.4  min    70.8  p25    75.7 ms   user   590 sys  120
+build/diff/no-lanes    median    75.6  min    71.1  p25    73.2 ms   user   660 sys  110
+build/diff/no-long-names median    73.8  min    68.7  p25    69.5 ms   user   610 sys  120
+build/diff/none        median   108.9  min    99.0  p25   104.5 ms   user   940 sys   90
+build/diff/no-seed-search median    77.0  min    72.4  p25    73.7 ms   user   645 sys  110
+build/diff/no-simd-slow-path median    76.2  min    69.7  p25    71.5 ms   user   630 sys  120
+build/diff/no-slot-lookup median    74.1  min    70.2  p25    72.3 ms   user   630 sys  110
+build/diff/no-small-blocks median    78.5  min    71.9  p25    73.8 ms   user   600 sys  110
+build/diff/no-wide-hash median    73.9  min    67.6  p25    70.6 ms   user   600 sys  115
+build/diff/only-lanes  median   106.2  min    96.7  p25   100.5 ms   user   880 sys  100
+build/diff/only-long-names median   108.9  min   100.5  p25   106.1 ms   user   950 sys   95
+build/diff/only-seed-search median    85.6  min    79.4  p25    81.7 ms   user   690 sys  100
+build/diff/only-simd-slow-path median    93.4  min    85.7  p25    89.3 ms   user   785 sys  100
+build/diff/only-slot-lookup median    92.9  min    84.5  p25    89.8 ms   user   770 sys  100
+build/diff/only-small-blocks median    99.7  min    95.6  p25    97.5 ms   user   960 sys  105
+build/diff/only-wide-hash median    94.9  min    86.7  p25    89.7 ms   user   790 sys  100
+== 10k_50m cached, pass 1, 14 rounds
+build/bloodline_blood  median   130.3  min   126.1  p25   128.6 ms   user  1220 sys  120
+build/ref_blood        median   225.6  min   217.8  p25   219.8 ms   user  2035 sys   90
+build/diff/no-lanes    median   133.8  min   130.0  p25   132.4 ms   user  1240 sys  110
+build/diff/no-long-names median   134.1  min   128.1  p25   128.7 ms   user  1225 sys  110
+build/diff/none        median   220.6  min   213.6  p25   218.6 ms   user  1960 sys   75
+build/diff/no-seed-search median   132.3  min   125.6  p25   128.8 ms   user  1215 sys  110
+build/diff/no-simd-slow-path median   133.3  min   129.0  p25   131.2 ms   user  1260 sys  110
+build/diff/no-slot-lookup median   145.5  min   139.3  p25   142.0 ms   user  1395 sys  100
+build/diff/no-small-blocks median   131.3  min   122.0  p25   126.9 ms   user  1085 sys  100
+build/diff/no-wide-hash median   136.7  min   130.8  p25   133.4 ms   user  1240 sys  115
+build/diff/only-lanes  median   214.3  min   199.3  p25   208.1 ms   user  1925 sys   90
+build/diff/only-long-names median   221.2  min   211.8  p25   215.6 ms   user  1955 sys   85
+build/diff/only-seed-search median   220.7  min   214.2  p25   216.7 ms   user  1955 sys   85
+build/diff/only-simd-slow-path median   163.0  min   148.8  p25   154.4 ms   user  1370 sys   90
+build/diff/only-slot-lookup median   140.1  min   131.1  p25   134.6 ms   user  1140 sys   85
+build/diff/only-small-blocks median   209.6  min   202.9  p25   204.4 ms   user  2095 sys   90
+build/diff/only-wide-hash median   216.1  min   208.9  p25   210.5 ms   user  1915 sys   80
+== 10klong_20m cached, pass 1, 14 rounds
+build/bloodline_blood  median   178.8  min   169.2  p25   172.1 ms   user  1740 sys   90
+build/ref_blood        median   286.6  min   275.6  p25   282.0 ms   user  2810 sys   80
+build/diff/no-lanes    median   174.6  min   171.3  p25   172.8 ms   user  1745 sys   90
+build/diff/no-long-names median   165.2  min   157.0  p25   160.6 ms   user  1625 sys   85
+build/diff/none        median   230.3  min   222.4  p25   227.3 ms   user  2285 sys   80
+build/diff/no-seed-search median   179.0  min   173.6  p25   176.0 ms   user  1765 sys   80
+build/diff/no-simd-slow-path median   196.1  min   186.7  p25   191.1 ms   user  1960 sys   85
+build/diff/no-slot-lookup median   236.2  min   223.3  p25   231.0 ms   user  2350 sys   90
+build/diff/no-small-blocks median   180.3  min   175.3  p25   176.9 ms   user  1695 sys   80
+build/diff/no-wide-hash median   176.7  min   172.3  p25   175.0 ms   user  1755 sys   90
+build/diff/only-lanes  median   228.3  min   217.5  p25   224.9 ms   user  2255 sys   80
+build/diff/only-long-names median   250.6  min   242.1  p25   244.1 ms   user  2440 sys   70
+build/diff/only-seed-search median   238.8  min   228.3  p25   230.6 ms   user  2285 sys   80
+build/diff/only-simd-slow-path median   223.1  min   214.0  p25   216.3 ms   user  2150 sys   80
+build/diff/only-slot-lookup median   185.7  min   172.9  p25   179.6 ms   user  1725 sys   70
+build/diff/only-small-blocks median   229.6  min   224.3  p25   225.8 ms   user  2350 sys   90
+build/diff/only-wide-hash median   232.7  min   222.4  p25   228.4 ms   user  2295 sys   75
+== 100m cached, pass 2, 14 rounds
+build/bloodline_blood  median    70.0  min    67.7  p25    69.3 ms   user   630 sys  105
+build/ref_blood        median    78.5  min    75.1  p25    76.7 ms   user   620 sys  100
+build/diff/no-lanes    median    75.4  min    72.8  p25    73.8 ms   user   685 sys  110
+build/diff/no-long-names median    70.2  min    68.7  p25    69.4 ms   user   630 sys  105
+build/diff/none        median   105.8  min   100.2  p25   103.1 ms   user   970 sys  100
+build/diff/no-seed-search median    72.5  min    69.2  p25    72.0 ms   user   665 sys  110
+build/diff/no-simd-slow-path median    71.9  min    70.0  p25    71.5 ms   user   650 sys  110
+build/diff/no-slot-lookup median    71.4  min    69.2  p25    70.1 ms   user   630 sys  110
+build/diff/no-small-blocks median    76.2  min    73.4  p25    75.3 ms   user   620 sys  100
+build/diff/no-wide-hash median    68.9  min    67.2  p25    68.7 ms   user   620 sys  110
+build/diff/only-lanes  median   103.0  min    97.0  p25    98.3 ms   user   885 sys  100
+build/diff/only-long-names median   108.2  min   103.0  p25   104.6 ms   user   970 sys  100
+build/diff/only-seed-search median    84.0  min    80.9  p25    82.9 ms   user   720 sys  100
+build/diff/only-simd-slow-path median    92.4  min    88.5  p25    91.0 ms   user   810 sys  100
+build/diff/only-slot-lookup median    94.9  min    86.4  p25    91.2 ms   user   795 sys  100
+build/diff/only-small-blocks median    98.4  min    96.3  p25    97.8 ms   user   990 sys  110
+build/diff/only-wide-hash median    92.8  min    88.9  p25    91.3 ms   user   810 sys  100
+== 10k_50m cached, pass 2, 14 rounds
+build/bloodline_blood  median   133.3  min   128.5  p25   131.7 ms   user  1230 sys  120
+build/ref_blood        median   227.8  min   215.8  p25   225.1 ms   user  2090 sys   90
+build/diff/no-lanes    median   133.4  min   126.7  p25   130.5 ms   user  1230 sys  110
+build/diff/no-long-names median   131.2  min   127.9  p25   129.6 ms   user  1240 sys  120
+build/diff/none        median   222.7  min   214.0  p25   218.3 ms   user  1980 sys   80
+build/diff/no-seed-search median   129.2  min   126.9  p25   128.8 ms   user  1230 sys  100
+build/diff/no-simd-slow-path median   135.7  min   130.9  p25   133.9 ms   user  1275 sys  110
+build/diff/no-slot-lookup median   147.1  min   142.3  p25   144.5 ms   user  1400 sys  100
+build/diff/no-small-blocks median   134.5  min   127.8  p25   131.7 ms   user  1105 sys   90
+build/diff/no-wide-hash median   134.6  min   129.7  p25   131.2 ms   user  1245 sys  115
+build/diff/only-lanes  median   213.1  min   203.6  p25   208.9 ms   user  1905 sys   80
+build/diff/only-long-names median   219.9  min   210.5  p25   215.0 ms   user  1975 sys   80
+build/diff/only-seed-search median   221.3  min   215.1  p25   218.1 ms   user  1970 sys   90
+build/diff/only-simd-slow-path median   155.7  min   149.4  p25   151.8 ms   user  1340 sys   85
+build/diff/only-slot-lookup median   139.0  min   129.8  p25   136.3 ms   user  1190 sys   90
+build/diff/only-small-blocks median   210.1  min   202.4  p25   207.2 ms   user  2115 sys   90
+build/diff/only-wide-hash median   217.5  min   212.7  p25   215.6 ms   user  1970 sys   80
+== 10klong_20m cached, pass 2, 14 rounds
+build/bloodline_blood  median   186.2  min   173.0  p25   175.6 ms   user  1805 sys   90
+build/ref_blood        median   320.6  min   273.3  p25   286.6 ms   user  2990 sys   90
+build/diff/no-lanes    median   183.7  min   173.5  p25   179.1 ms   user  1810 sys   90
+build/diff/no-long-names median   176.3  min   161.8  p25   168.8 ms   user  1685 sys   90
+build/diff/none        median   251.8  min   228.2  p25   233.6 ms   user  2345 sys   90
+build/diff/no-seed-search median   185.0  min   172.3  p25   176.3 ms   user  1790 sys   90
+build/diff/no-simd-slow-path median   208.2  min   194.4  p25   198.4 ms   user  2050 sys   95
+build/diff/no-slot-lookup median   265.3  min   230.2  p25   240.3 ms   user  2485 sys  100
+build/diff/no-small-blocks median   194.6  min   173.5  p25   181.8 ms   user  1700 sys   90
+build/diff/no-wide-hash median   192.8  min   171.2  p25   186.7 ms   user  1840 sys   90
+build/diff/only-lanes  median   247.1  min   226.1  p25   235.9 ms   user  2340 sys   80
+build/diff/only-long-names median   264.1  min   243.0  p25   254.6 ms   user  2500 sys   90
+build/diff/only-seed-search median   253.7  min   223.7  p25   229.2 ms   user  2375 sys   90
+build/diff/only-simd-slow-path median   232.5  min   207.7  p25   223.0 ms   user  2150 sys   80
+build/diff/only-slot-lookup median   191.5  min   178.5  p25   186.9 ms   user  1775 sys   75
+build/diff/only-small-blocks median   239.8  min   227.0  p25   231.2 ms   user  2380 sys   95
+build/diff/only-wide-hash median   245.9  min   228.5  p25   239.9 ms   user  2325 sys   80
+== 1b cold, 3 rounds
+build/bloodline_blood median 3.67s  range 3.62-4.17  peak RSS 47 MiB  swapped out 0 MiB/run  correct True
+build/diff/no-small-blocks median 3.87s  range 3.68-5.11  peak RSS 344 MiB  swapped out 4 MiB/run  correct True
+build/diff/none    median 4.15s  range 3.78-4.42  peak RSS 349 MiB  swapped out 0 MiB/run  correct True
+build/ref_blood    median 4.05s  range 3.55-4.33  peak RSS 332 MiB  swapped out 0 MiB/run  correct True
+ 10:36:30 up 3 days,  3:55,  1 user,  load average: 12.21, 8.36, 5.62

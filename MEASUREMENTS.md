@@ -307,6 +307,34 @@ v10 and v11 target the other files:
   which hurt most with 10,000 stations.
 - **Validation.** Names are checked once, when first added. Values are checked in SIMD on every row.
 
+### What each difference from upstream is worth
+
+`bench/differences.py` builds versions of the solver that do single things upstream's way. Two passes
+of 14 interleaved rounds, with the laptop in use; each cell is the median of pass 1 / pass 2 in ms.
+
+| Version | 100M, 413 stations | 50M, 10,000 stations | 20M, long names |
+|---|---:|---:|---:|
+| This solver | 71.0 / 70.0 | 130.3 / 133.3 | 178.8 / 186.2 |
+| No lookup of displaced names in the loop | 74.1 / 71.4 | 145.5 / 147.1 | 236.2 / 265.3 |
+| Slow path checks bytes one by one | 76.2 / 71.9 | 133.3 / 135.7 | 196.1 / 208.2 |
+| 32 MiB mappings | 78.5 / 76.2 | 131.3 / 134.5 | 180.3 / 194.6 |
+| Lanes extracted one by one | 75.6 / 75.4 | 133.8 / 133.4 | 174.6 / 183.7 |
+| No seed search | 77.0 / 72.5 | 132.3 / 129.2 | 179.0 / 185.0 |
+| Hash of 8 bytes and the length | 73.9 / 68.9 | 136.7 / 134.6 | 176.7 / 192.8 |
+| Long names hashed by 16 bytes and length | 73.8 / 70.2 | 134.1 / 131.2 | 165.2 / 176.3 |
+| All seven upstream's way | 108.9 / 105.8 | 220.6 / 222.7 | 230.3 / 251.8 |
+| All but the lookup of displaced names | 92.9 / 94.9 | 140.1 / 139.0 | 185.7 / 191.5 |
+| All but the faster slow path | 93.4 / 92.4 | 163.0 / 155.7 | 223.1 / 232.5 |
+| Upstream's solver | 80.4 / 78.5 | 225.6 / 227.8 | 286.6 / 320.6 |
+
+- With 10,000 stations the seven differences account for the gap, and the lookup for most of it.
+- On the other two files the "all seven" version does not match upstream, so other differences matter.
+- The long-name hash is slower than upstream's on this file. It reads the whole name, which protects
+  against many long names with the same start.
+- On 1B rows, 32 MiB mappings raise peak RSS from 47 to 344 MiB.
+
+Raw output: [`results/2026-12-30-differences.txt`](results/2026-12-30-differences.txt).
+
 ### Tried and not kept
 
 | Idea | Result |
