@@ -1,0 +1,40 @@
+2026-12-30T08:44:34+05:30
+ 08:44:34 up 3 days,  2:03,  1 user,  load average: 2.40, 3.56, 5.34
+== 100m cached, 50 rounds
+build/bloodline        median    92.8  min    77.1  p25    84.3 ms   user   600 sys  140
+build/bloodline_c      median    87.9  min    72.0  p25    83.0 ms   user   600 sys  140
+build/bloodline_rust   median    88.8  min    74.9  p25    80.1 ms   user   610 sys  135
+== 10k_50m cached, 25 rounds
+build/bloodline        median   150.1  min   135.1  p25   144.4 ms   user  1310 sys  110
+build/bloodline_c      median   150.1  min   123.5  p25   132.8 ms   user  1270 sys  100
+build/bloodline_rust   median   145.6  min   126.8  p25   137.2 ms   user  1270 sys  110
+== 10klong_20m cached, 20 rounds
+build/bloodline        median   207.4  min   179.6  p25   199.5 ms   user  1895 sys  110
+build/bloodline_c      median   211.9  min   190.0  p25   204.6 ms   user  1975 sys  100
+build/bloodline_rust   median   250.6  min   204.4  p25   219.7 ms   user  2215 sys  110
+== 100m, 1 thread pinned, 11 rounds
+build/bloodline    per row:  47.6 instructions   15.3 cycles (min 14.6)  0.0004 branch misses
+build/bloodline_c  per row:  41.2 instructions   15.1 cycles (min 14.8)  0.0004 branch misses
+build/bloodline_rust per row:  44.1 instructions   14.9 cycles (min 14.7)  0.0005 branch misses
+== 1b cold, 5 rounds
+build/bloodline    median 3.58s  range 3.50-4.20  peak RSS 47 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_c  median 3.75s  range 3.41-4.88  peak RSS 55 MiB  swapped out 47 MiB/run  correct True
+build/bloodline_rust median 3.70s  range 3.58-3.94  peak RSS 47 MiB  swapped out 0 MiB/run  correct True
+== stripped size, lines
+465576 build/bloodline
+22904 build/bloodline_c
+426840 build/bloodline_rust
+  725 blood/main.blood
+  372 c/main.c
+  533 rust/main.rs
+ 1630 total
+== clean build seconds (3 each)
+c 0.40
+rust 0.59
+blood 1.63
+c 0.21
+rust 0.34
+blood 1.23
+c 0.23
+rust 0.36
+blood 1.26

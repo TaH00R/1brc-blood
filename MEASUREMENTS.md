@@ -20,9 +20,52 @@ describe this machine, these inputs and these programs. They are not a ranking o
 - **C and Rust win on long names**, by 9% and 7%.
 - Both Blood programs reject malformed rows. The C and Rust programs do not check their input.
 
-"Upstream Blood", "C" and "Rust" are the three programs in `bench/1brc` of
+In this table and in "Final results", "upstream Blood", "C" and "Rust" are the three programs in `bench/1brc` of
 [anomalyco/blood](https://github.com/anomalyco/blood). The C and Rust ones use a simpler algorithm,
-so those columns compare programs, not languages.
+so those columns compare programs, not languages. The next section compares languages.
+
+## Same algorithm in Blood, C and Rust
+
+`c/main.c` and `rust/main.rs` are ports of `blood/main.blood`: same blocks, tables, hash, seed
+search, eight-lane loop and row validation. All three produce identical output and pass the same
+tests. Medians of two sessions on the same day; the laptop was noisier than in "Final results", so
+compare only within a row.
+
+| Test | Session | Blood | C | Rust |
+|---|---|---:|---:|---:|
+| 100M rows, 413 stations, cached | 1 (50 rounds) | 92.8 ms | 87.9 ms | 88.8 ms |
+| | 2 (60 rounds) | 80.7 ms | 77.9 ms | 77.7 ms |
+| 50M rows, 10,000 stations, cached | 1 (25 rounds) | 150.1 ms | 150.1 ms | 145.6 ms |
+| | 2 (30 rounds) | 146.1 ms | 134.0 ms | 139.5 ms |
+| 20M rows, mostly long names, cached | 1 (20 rounds) | 207.4 ms | 211.9 ms | 250.6 ms |
+| | 2 (30 rounds) | 184.6 ms | 193.6 ms | 213.7 ms |
+| 1B rows, cold cache | 1 (5 rounds) | 3.58 s | 3.75 s | 3.70 s |
+| 1B rows, peak RSS | 1 | 47 MiB | 55 MiB | 47 MiB |
+
+| | Blood | C | Rust |
+|---|---:|---:|---:|
+| Instructions per row, one thread | 47.6 | 41.2 | 44.1 |
+| Cycles per row, one thread | 15.3 | 15.1 | 14.9 |
+| Stripped binary | 466 KB | 23 KB | 427 KB |
+| Clean build, median of 3 | 1.26 s | 0.23 s | 0.36 s |
+| Source lines | 725 | 372 | 533 |
+
+- **On the standard data the three are within about 5%.** C and Rust had the lower median in both
+  sessions. One-thread cycles per row differ by less than 3%.
+- **With 10,000 stations** the sessions disagree: a tie in one, C 8% faster than Blood in the other.
+- **On long names Blood was fastest in both sessions**, 2-5% ahead of C and 14-17% ahead of Rust.
+  The cause of the Rust gap has not been investigated, so it may be the port and not the language.
+- **From disk they tie**, because the SSD is the limit.
+- **Most of the gap to upstream's C and Rust programs was the algorithm, not the language.** They
+  took about 134 ms on the standard file.
+
+The safety levels differ. The Blood solver uses no `std.Unsafe`: its array accesses are checked
+unless the compiler proves them in range (its pre-alpha ownership checker has known gaps). The C
+port is unchecked. The Rust port uses `unsafe` for `mmap`, AVX2 intrinsics and unchecked loads in
+the scanning code, and safe Rust elsewhere. Line counts depend on formatting: the C is dense.
+
+Raw output: [`results/2026-12-30-same-algorithm.txt`](results/2026-12-30-same-algorithm.txt) and
+[`results/2026-12-30-same-algorithm-2.txt`](results/2026-12-30-same-algorithm-2.txt).
 
 ## Setup
 
@@ -174,8 +217,10 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 
 ## Correctness
 
-- `tests/check.py` compares the solver with a separate Python implementation: 666 files, 327 of
-  them malformed, each at 1, 2 and 12 threads, with 0 failures.
+- `tests/check.py` compares the solver with a separate Python implementation: 666 files, 329 of
+  them malformed, each at 1, 2 and 12 threads, with 0 failures. The C and Rust ports pass too.
+- The C port also passes under address and undefined-behaviour sanitizers (leak checks off, since
+  it leaves memory to be freed at exit), and the Rust port with debug assertions.
 - It covers empty files, missing final newlines, rounding ties, every value from -99.9 to 99.9,
   names of 1 to 100 bytes, 10,000 stations, rows on block edges and random corruption.
 - On the 10M, 100M and both 10,000-station files the output is identical to the C program's.
@@ -187,7 +232,8 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 - The solver was tuned on this CPU. Not tested on AMD or ARM.
 - Names over 100 bytes are refused, as the challenge allows. Upstream accepts longer ones.
 - UTF-8 is not checked, and the file must not shrink during a run.
-- C and Rust versions of this algorithm do not exist yet, so no language comparison can be made.
+- The C and Rust ports follow the Blood design and were not tuned further for their compilers.
+- Three languages, one author, one workload: this does not show which language is faster in general.
 
 ## Credit
 
@@ -199,7 +245,9 @@ search, lane passing, collision lookup and long-name table are this project's.
 
 ```sh
 (cd blood && ~/.blood/bin/blood build bloodline.main --release -o ../build/bloodline)
-python3 tests/check.py build/bloodline
+clang -O3 -march=x86-64-v3 -pthread c/main.c -o build/bloodline_c
+rustc --edition 2024 -O -C target-cpu=x86-64-v3 rust/main.rs -o build/bloodline_rust
+python3 tests/check.py build/bloodline    # also build/bloodline_c, build/bloodline_rust
 python3 bench/warm.py data/100m.txt 40 build/bloodline build/ref_blood build/ref_c build/ref_rust
 python3 bench/cold.py data/1b.txt 136eeb99f5bc39946b2d3a36ca8e4c18e436e7f98567f4724d91f3b1e2503533 5 build/bloodline
 python3 bench/one_thread.py data/100m.txt 100000000 9 build/bloodline

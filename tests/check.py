@@ -84,7 +84,7 @@ def cases(seeds):
         r = random.Random(seed)
         kinds = [(413, 3, 26), (10000, 1, 100), (10000, 4, 31), (50, 29, 34), (2000, 90, 100), (1, 1, 1), (26, 1, 2)]
         count, lo, hi = kinds[seed % len(kinds)]
-        names = list({name(r, lo, hi) for _ in range(count)})
+        names = sorted({name(r, lo, hi) for _ in range(count)})  # sets of bytes have no stable order
         yield f"random {seed}: {count} names of {lo}-{hi}", rows(r, names, r.choice([5_000, 100_000, 3_000_000, 5_000_000]))
         # File length and row starts right around a block edge.
         base = rows(r, names[:400], CORE * r.randint(1, 2) - 300)

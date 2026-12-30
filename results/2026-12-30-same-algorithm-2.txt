@@ -1,0 +1,14 @@
+2026-12-30T08:47:38+05:30
+ 08:47:38 up 3 days,  2:06,  1 user,  load average: 7.00, 7.33, 6.64
+== 100m cached, 60 rounds
+build/bloodline        median    80.7  min    71.7  p25    77.0 ms   user   620 sys  120
+build/bloodline_c      median    77.9  min    69.3  p25    72.5 ms   user   610 sys  120
+build/bloodline_rust   median    77.7  min    69.3  p25    72.9 ms   user   625 sys  120
+== 10k_50m cached, 30 rounds
+build/bloodline        median   146.1  min   130.9  p25   137.3 ms   user  1255 sys  125
+build/bloodline_c      median   134.0  min   125.3  p25   131.0 ms   user  1210 sys  120
+build/bloodline_rust   median   139.5  min   126.9  p25   133.6 ms   user  1245 sys  120
+== 10klong_20m cached, 30 rounds
+build/bloodline        median   184.6  min   177.2  p25   180.2 ms   user  1805 sys  110
+build/bloodline_c      median   193.6  min   183.3  p25   187.0 ms   user  1910 sys  100
+build/bloodline_rust   median   213.7  min   203.0  p25   206.0 ms   user  2100 sys  110
