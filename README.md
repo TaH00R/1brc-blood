@@ -82,4 +82,4 @@ collision lookup and long-name table are this project's.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), the same as upstream, whose copyright line is included for the parts credited above.
