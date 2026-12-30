@@ -5,22 +5,26 @@ describe this machine, these inputs and these programs. They are not a ranking o
 
 ## Summary
 
-| Test (median) | This solver | Upstream Blood | C | Rust |
+Against the three programs that upstream publishes, with the desktop apps closed:
+
+| Test (median) | This solver | Upstream Blood | Upstream C | Upstream Rust |
 |---|---:|---:|---:|---:|
-| 1B rows, cold cache | 3.51 s | 3.58 s | 4.66 s | 4.79 s |
-| 1B rows, peak memory (RSS) | 50 MiB | 346 MiB | 8,765 MiB | 8,627 MiB |
-| 100M rows, 413 stations, cached | 75.6 ms | 83.2 ms | 134.5 ms | 134.7 ms |
-| 50M rows, 10,000 stations, cached | 137.0 ms | 236.1 ms | 158.7 ms | 161.0 ms |
-| 20M rows, 10,000 mostly long names, cached | 181.8 ms | 282.8 ms | **165.5 ms** | 168.4 ms |
+| 1B rows, cold cache | 3.28 s | 3.23 s | 4.66 s * | 4.79 s * |
+| 1B rows, peak memory (RSS) | 46 MiB | 324 MiB | 8,765 MiB * | 8,627 MiB * |
+| 100M rows, 413 stations, cached | 70.2 ms | 73.4 ms | 115.1 ms | 117.3 ms |
+| 50M rows, 10,000 stations, cached | 126.4 ms | 223.1 ms | 143.3 ms | 147.0 ms |
+| 20M rows, 10,000 mostly long names, cached | 182.0 ms | 279.0 ms | 182.3 ms | 183.2 ms |
 
-- **1B rows is a tie with upstream Blood.** The ranges overlap, and a program that only reads the
-  file also takes 3.51 s, so the SSD is the limit.
-- **Cached, this solver takes 9% less time than upstream** on the standard data, 42% less with
-  10,000 stations and 36% less with long names.
-- **C and Rust win on long names**, by 9% and 7%.
-- Both Blood programs reject malformed rows. The C and Rust programs do not check their input.
+\* Not repeated in the quiet session. From an earlier one with apps open, when both Blood programs were
+7-11% slower.
 
-In this table and in "Final results", "upstream Blood", "C" and "Rust" are the three programs in `bench/1brc` of
+- **1B rows is a tie with upstream Blood.** The ranges overlap and the SSD is the limit.
+- **Cached, this solver takes 4% less time than upstream Blood** on the standard data, 43% less with
+  10,000 stations and 35% less with long names.
+- **Against 13 other languages, Blood is among the leaders.** See the next section.
+- Both Blood programs reject malformed rows. Upstream's C and Rust programs do not check their input.
+
+In this table and in "Earlier results against upstream", "upstream Blood", "C" and "Rust" are the three programs in `bench/1brc` of
 [anomalyco/blood](https://github.com/anomalyco/blood). The C and Rust ones use a simpler algorithm,
 so those columns compare programs, not languages. The next section compares languages.
 
@@ -37,56 +41,61 @@ the same code:
 - **Different inner loop:** JavaScript reads a byte at a time. Python pushes every per-row step into
   C built-ins and uses processes instead of threads.
 
+**Measured with the desktop apps closed** (99.6% idle before the start). Only the window manager, one
+terminal, audio and Docker with an idle database were running.
+
 Cached files, 12 threads, median ms from process start to exit. Compiled versions: 25 rounds.
 Java, Julia and JavaScript: 7 rounds. Python: 3 rounds.
 
 | Language | 100M rows, 413 stations | 50M rows, 10,000 stations | 20M rows, long names |
 |---|---:|---:|---:|
-| Blood | 77.2 | 134.4 | 184.4 |
-| C | 76.7 | 131.4 | 174.7 |
-| C++ | 84.5 | 151.8 | 195.9 |
-| Rust | 77.8 | 132.0 | 184.8 |
-| Zig | 79.3 | 132.5 | 189.2 |
-| D | 75.9 | 134.1 | 217.2 |
-| Odin | 76.2 | 136.0 | 209.8 |
-| Swift | 75.7 | 146.8 | 250.6 |
-| Go | 86.7 | 199.5 | 227.2 |
-| C# (compiled ahead of time) | 76.0 | 143.5 | 224.9 |
-| Julia | 256.0 | 356.6 | 441.7 |
-| Java | 622.3 | 900.9 | 1,365.0 |
-| JavaScript | 720.9 | 648.8 | 610.1 |
-| Python | 5,661 | 4,436 | 2,757 |
+| Blood | 67.2 | 132.5 | 178.4 |
+| C | 65.5 | 124.2 | 167.3 |
+| C++ | 76.0 | 145.9 | 185.6 |
+| Rust | 68.5 | 126.7 | 175.2 |
+| Zig | 68.3 | 127.5 | 182.0 |
+| D | 65.5 | 127.2 | 207.0 |
+| Odin | 65.1 | 126.1 | 202.2 |
+| Swift | 65.3 | 140.0 | 242.4 |
+| Go | 78.6 | 187.8 | 217.6 |
+| C# (compiled ahead of time) | 65.8 | 136.8 | 211.8 |
+| Julia | 236.6 | 300.8 | 415.2 |
+| Java | 536.8 | 826.5 | 1,364.3 |
+| JavaScript | 658.1 | 607.5 | 588.1 |
+| Python | 5,150 | 4,244 | 2,323 |
 
 1B rows with a cold cache (5 rounds, Python 2), and one pinned thread on 100M rows (7 rounds):
 
 | Language | 1B median | 1B range | Peak RSS | Instr/row | Cycles/row | Source lines |
 |---|---:|---:|---:|---:|---:|---:|
-| Blood | 4.19 s | 3.88-4.34 | 48 MiB | 47.6 | 15.1 | 725 |
-| C | 4.03 s | 3.67-4.55 | 59 MiB | 41.2 | 14.9 | 372 |
-| C++ | 4.06 s | 3.79-4.14 | 50 MiB | 45.7 | 14.6 | 404 |
-| Rust | 3.90 s | 3.77-4.21 | 46 MiB | 44.1 | 14.7 | 539 |
-| Zig | 3.53 s | 3.41-4.12 | 51 MiB | 46.9 | 14.2 | 502 |
-| D | 4.11 s | 3.65-4.61 | 52 MiB | 47.3 | 13.6 | 473 |
-| Odin | 3.79 s | 3.43-4.13 | 48 MiB | 39.9 | 14.7 | 496 |
-| Swift | 3.82 s | 3.50-4.48 | 55 MiB | 41.8 | 14.4 | 481 |
-| Go | 3.79 s | 3.45-4.34 | 51 MiB | 59.8 | 16.9 | 597 |
-| C# | 3.79 s | 3.68-4.38 | 50 MiB | 44.6 | 13.5 | 485 |
-| Julia | 4.30 s | 4.13-4.74 | 314 MiB | - | - | 520 |
-| Java | 6.09 s | 5.66-7.71 | 204 MiB | - | - | 404 |
-| JavaScript | 9.01 s | 8.44-10.30 | 193 MiB | - | - | 207 |
-| Python | 62.13 s | 62.11-62.15 | 70 MiB (largest process) | - | - | 161 |
+| Blood | 3.26 s | 3.25-3.36 | 45 MiB | 47.6 | 15.0 | 725 |
+| C | 3.31 s | 3.24-3.42 | 65 MiB | 41.2 | 14.8 | 372 |
+| C++ | 3.28 s | 3.27-3.35 | 46 MiB | 45.7 | 14.5 | 404 |
+| Rust | 3.26 s | 3.25-3.36 | 45 MiB | 44.1 | 14.7 | 539 |
+| Zig | 3.28 s | 3.26-3.35 | 50 MiB | 46.9 | 14.1 | 502 |
+| D | 3.29 s | 3.25-3.41 | 50 MiB | 47.3 | 13.5 | 473 |
+| Odin | 3.25 s | 3.24-3.38 | 44 MiB | 39.9 | 14.5 | 496 |
+| Swift | 3.25 s | 3.24-3.33 | 51 MiB | 41.8 | 14.3 | 481 |
+| Go | 3.29 s | 3.26-3.34 | 55 MiB | 59.8 | 16.8 | 597 |
+| C# | 3.28 s | 3.23-3.35 | 47 MiB | 44.6 | 13.3 | 485 |
+| Julia | 3.51 s | 3.49-3.56 | 330 MiB | - | - | 520 |
+| Java | 5.26 s | 5.05-5.38 | 192 MiB | - | - | 404 |
+| JavaScript | 8.13 s | 8.07-8.17 | 217 MiB | - | - | 207 |
+| Python | 53.32 s | 53.14-53.51 | 71 MiB (largest process) | - | - | 161 |
 
-- **On the standard file, eight of the ten compiled versions are within 5% of each other**, Blood
-  among them. That is within noise. C++ and Go are about 10-15% behind the fastest.
-- **From disk the ten compiled versions tie.** Their ranges overlap because the SSD is the limit.
-  This session was slower than the earlier ones (Blood took 3.46-3.58 s then), so do not compare
-  its 1B times with the other sections.
-- **The other files separate them more.** C had the lowest median on both. Blood was 2% behind it
-  on 10,000 stations and 6% behind on long names.
+- **On the standard file, eight of the ten compiled versions are within about 5% of each other.**
+  Blood is 3% behind the fastest. C++ is 17% behind and Go 21%.
+- **From disk, the ten compiled versions tie** at 3.25-3.31 s, because the SSD is the limit.
+- **C had the lowest median on the other two files**, and Blood was 7% behind it on both. On 10,000
+  stations Blood's own median moved between 126 and 133 ms within this session, so that gap is not
+  exact.
 - **Julia, Java and JavaScript pay for start-up and JIT compilation**, which weighs heavily on
   short runs. Julia starts from cached machine code, so it pays less.
 
-Raw output: [`results/2026-12-30-all-languages.txt`](results/2026-12-30-all-languages.txt).
+Raw output: [`results/2026-12-30-quiet.txt`](results/2026-12-30-quiet.txt). The same comparison with
+the desktop apps open is in
+[`results/2026-12-30-all-languages.txt`](results/2026-12-30-all-languages.txt). It gave the same
+overall picture, with cached times mostly 2-15% higher and 1B times that varied much more.
 
 ### Safety and special flags
 
@@ -129,7 +138,7 @@ section above replaces it. It is kept as a record.
 
 `c/main.c` and `rust/main.rs` are ports of `blood/main.blood`: same blocks, tables, hash, seed
 search, eight-lane loop and row validation. All three produce identical output and pass the same
-tests. Medians of two sessions on the same day; the laptop was noisier than in "Final results", so
+tests. Medians of two sessions on the same day; the laptop was noisier than in "Earlier results against upstream", so
 compare only within a row.
 
 | Test | Session | Blood | C | Rust |
@@ -195,9 +204,12 @@ hashes match the ones upstream published. The last two have 10,000 random names 
 
 **Method.** Wall time runs from process start to exit. Programs are interleaved in shuffled order.
 Cached runs discard one warm-up round. Cold runs evict the file from the page cache first.
-Background load was not controlled, so treat differences of a few percent as noise.
+Background load was only controlled in the quiet
+session. Treat differences of a few percent as noise.
 
-## Final results
+## Earlier results against upstream
+
+Measured with desktop apps open. The Summary has newer numbers from a quiet machine.
 
 Raw output: [`results/2026-12-30-final.txt`](results/2026-12-30-final.txt) and
 [`results/2026-12-30-final-2.txt`](results/2026-12-30-final-2.txt).
@@ -331,7 +343,7 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 
 ## Limits
 
-- One laptop, one day, uncontrolled background load.
+- One laptop, one day. Background load was only controlled in the quiet session.
 - The solver was tuned on this CPU. Not tested on AMD or ARM.
 - Names over 100 bytes are refused, as the challenge allows. Upstream accepts longer ones.
 - UTF-8 is not checked, and the file must not shrink during a run.
@@ -350,7 +362,7 @@ search, lane passing, collision lookup and long-name table are this project's.
 ```sh
 ./build.sh                    # all versions, or name some: ./build.sh blood c rust
 python3 tests/check.py build/bloodline_blood
-bench/all.sh                  # the full comparison, about 12 minutes
+bench/all.sh                  # the full comparison, about 14 minutes
 python3 bench/warm.py data/100m.txt 40 build/bloodline_blood build/ref_blood build/ref_c build/ref_rust
 ```
 

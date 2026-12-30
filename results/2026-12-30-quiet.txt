@@ -1,0 +1,106 @@
+Desktop apps closed. Left running: Hyprland, one terminal, audio, Docker with an idle database.
+top - 09:52:47 up 3 days,  3:11,  1 user,  load average: 0.57, 6.33, 7.92
+Tasks: 338 total, 1 running, 337 sleep, 0 d-sleep, 0 stopped, 0 zombie
+%Cpu(s):  0.2 us,  0.1 sy,  0.0 ni, 99.6 id,  0.0 wa,  0.1 hi,  0.1 si,  0.0 st 
+MiB Mem :  15684.1 total,   5063.0 used,  10621.1 avail,   2785.6 buff/cache    
+MiB Swap:  15684.0 total,   5531.4 used,  10152.6 free.    8357.8 free Mem 
+2026-12-30T09:52:47+05:30
+ 09:52:47 up 3 days,  3:11,  1 user,  load average: 0.57, 6.33, 7.92
+== 100m cached, compiled versions, 25 rounds
+build/bloodline_blood  median    67.2  min    64.7  p25    66.0 ms   user   600 sys  110
+build/bloodline_c      median    65.5  min    63.7  p25    64.8 ms   user   590 sys  120
+build/bloodline_cpp    median    76.0  min    72.6  p25    75.1 ms   user   640 sys  110
+build/bloodline_rust   median    68.5  min    66.7  p25    67.8 ms   user   630 sys  120
+build/bloodline_zig    median    68.3  min    66.1  p25    67.4 ms   user   620 sys  120
+build/bloodline_d      median    65.5  min    63.5  p25    64.9 ms   user   570 sys  120
+build/bloodline_odin   median    65.1  min    63.1  p25    64.3 ms   user   580 sys  120
+build/bloodline_swift  median    65.3  min    63.9  p25    65.0 ms   user   570 sys  110
+build/bloodline_go     median    78.6  min    76.4  p25    78.1 ms   user   690 sys  110
+build/bloodline_csharp median    65.8  min    63.7  p25    64.5 ms   user   570 sys  120
+== 100m cached, managed runtimes, 7 rounds
+build/bloodline_java   median   536.8  min   508.4  p25   514.4 ms   user  5210 sys  190
+build/bloodline_julia  median   236.6  min   232.2  p25   234.8 ms   user   690 sys  170
+build/bloodline_javascript median   658.1  min   641.5  p25   647.6 ms   user  6590 sys  360
+== 100m cached, Python, 3 rounds
+build/bloodline_python median  5149.9  min  5117.7  p25  5117.7 ms   user 49900 sys 8990
+== 10k_50m cached, compiled versions, 25 rounds
+build/bloodline_blood  median   132.5  min   125.2  p25   128.0 ms   user  1210 sys  130
+build/bloodline_c      median   124.2  min   121.3  p25   122.4 ms   user  1170 sys  120
+build/bloodline_cpp    median   145.9  min   143.2  p25   144.7 ms   user  1350 sys  120
+build/bloodline_rust   median   126.7  min   123.6  p25   125.6 ms   user  1200 sys  130
+build/bloodline_zig    median   127.5  min   124.5  p25   126.5 ms   user  1190 sys  120
+build/bloodline_d      median   127.2  min   123.7  p25   125.8 ms   user  1210 sys  130
+build/bloodline_odin   median   126.1  min   124.1  p25   125.1 ms   user  1200 sys  120
+build/bloodline_swift  median   140.0  min   136.8  p25   139.0 ms   user  1330 sys  120
+build/bloodline_go     median   187.8  min   179.2  p25   186.8 ms   user  1760 sys  110
+build/bloodline_csharp median   136.8  min   132.9  p25   134.2 ms   user  1250 sys  120
+== 10k_50m cached, managed runtimes, 7 rounds
+build/bloodline_java   median   826.5  min   729.2  p25   813.1 ms   user  8270 sys  210
+build/bloodline_julia  median   300.8  min   298.4  p25   299.7 ms   user  1360 sys  170
+build/bloodline_javascript median   607.5  min   600.5  p25   600.9 ms   user  5980 sys  310
+== 10k_50m cached, Python, 3 rounds
+build/bloodline_python median  4243.5  min  4243.5  p25  4243.5 ms   user 44650 sys 2520
+== 10klong_20m cached, compiled versions, 25 rounds
+build/bloodline_blood  median   178.4  min   174.5  p25   177.0 ms   user  1790 sys  120
+build/bloodline_c      median   167.3  min   162.0  p25   165.8 ms   user  1700 sys  110
+build/bloodline_cpp    median   185.6  min   180.2  p25   184.2 ms   user  1820 sys  120
+build/bloodline_rust   median   175.2  min   174.1  p25   174.6 ms   user  1770 sys  130
+build/bloodline_zig    median   182.0  min   178.5  p25   180.7 ms   user  1830 sys  120
+build/bloodline_d      median   207.0  min   201.9  p25   204.5 ms   user  2100 sys  140
+build/bloodline_odin   median   202.2  min   196.5  p25   199.9 ms   user  2060 sys  130
+build/bloodline_swift  median   242.4  min   237.6  p25   240.0 ms   user  2450 sys  120
+build/bloodline_go     median   217.6  min   210.5  p25   213.9 ms   user  2150 sys  140
+build/bloodline_csharp median   211.8  min   206.5  p25   210.2 ms   user  2080 sys  120
+== 10klong_20m cached, managed runtimes, 7 rounds
+build/bloodline_java   median  1364.3  min  1112.7  p25  1161.0 ms   user 13700 sys  220
+build/bloodline_julia  median   415.2  min   410.7  p25   411.8 ms   user  2510 sys  200
+build/bloodline_javascript median   588.1  min   579.9  p25   580.8 ms   user  5400 sys  360
+== 10klong_20m cached, Python, 3 rounds
+build/bloodline_python median  2322.9  min  2321.9  p25  2321.9 ms   user 24040 sys 1740
+== 100m, 1 thread pinned, 7 rounds
+build/bloodline_blood per row:  47.6 instructions   15.0 cycles (min 14.3)  0.0004 branch misses
+build/bloodline_c  per row:  41.2 instructions   14.8 cycles (min 14.8)  0.0004 branch misses
+build/bloodline_cpp per row:  45.7 instructions   14.5 cycles (min 14.4)  0.0005 branch misses
+build/bloodline_rust per row:  44.1 instructions   14.7 cycles (min 14.7)  0.0005 branch misses
+build/bloodline_zig per row:  46.9 instructions   14.1 cycles (min 14.1)  0.0004 branch misses
+build/bloodline_d  per row:  47.3 instructions   13.5 cycles (min 13.5)  0.0004 branch misses
+build/bloodline_odin per row:  39.9 instructions   14.5 cycles (min 14.4)  0.0004 branch misses
+build/bloodline_swift per row:  41.8 instructions   14.3 cycles (min 14.3)  0.0008 branch misses
+build/bloodline_go per row:  59.8 instructions   16.8 cycles (min 16.7)  0.0004 branch misses
+build/bloodline_csharp per row:  44.6 instructions   13.3 cycles (min 13.3)  0.0007 branch misses
+== 1b cold, 5 rounds
+build/bloodline_blood median 3.26s  range 3.25-3.36  peak RSS 45 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_c  median 3.31s  range 3.24-3.42  peak RSS 65 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_cpp median 3.28s  range 3.27-3.35  peak RSS 46 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_rust median 3.26s  range 3.25-3.36  peak RSS 45 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_zig median 3.28s  range 3.26-3.35  peak RSS 50 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_d  median 3.29s  range 3.25-3.41  peak RSS 50 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_odin median 3.25s  range 3.24-3.38  peak RSS 44 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_swift median 3.25s  range 3.24-3.33  peak RSS 51 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_go median 3.29s  range 3.26-3.34  peak RSS 55 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_csharp median 3.28s  range 3.23-3.35  peak RSS 47 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_java median 5.26s  range 5.05-5.38  peak RSS 192 MiB  swapped out 3 MiB/run  correct True
+build/bloodline_julia median 3.51s  range 3.49-3.56  peak RSS 330 MiB  swapped out 0 MiB/run  correct True
+build/bloodline_javascript median 8.13s  range 8.07-8.17  peak RSS 217 MiB  swapped out 0 MiB/run  correct True
+== 100m cached, against upstream, 15 rounds
+build/bloodline_blood  median    70.2  min    69.3  p25    69.6 ms   user   670 sys   90
+build/ref_blood        median    73.4  min    70.8  p25    72.0 ms   user   630 sys   90
+build/ref_c            median   115.1  min   113.9  p25   114.5 ms   user  1090 sys   60
+build/ref_rust         median   117.3  min   115.9  p25   116.6 ms   user  1100 sys   70
+== 10k_50m cached, against upstream, 15 rounds
+build/bloodline_blood  median   126.4  min   122.0  p25   124.6 ms   user  1200 sys   80
+build/ref_blood        median   223.1  min   218.7  p25   220.3 ms   user  2080 sys   70
+build/ref_c            median   143.3  min   140.1  p25   141.0 ms   user  1420 sys   50
+build/ref_rust         median   147.0  min   145.2  p25   145.6 ms   user  1460 sys   50
+== 10klong_20m cached, against upstream, 15 rounds
+build/bloodline_blood  median   182.0  min   177.7  p25   181.8 ms   user  1790 sys  140
+build/ref_blood        median   279.0  min   269.6  p25   272.9 ms   user  2740 sys  130
+build/ref_c            median   182.3  min   177.9  p25   178.6 ms   user  1550 sys  120
+build/ref_rust         median   183.2  min   180.2  p25   182.5 ms   user  1610 sys  110
+== 1b cold, against upstream Blood, 5 rounds
+build/bloodline_blood median 3.28s  range 3.27-3.40  peak RSS 46 MiB  swapped out 0 MiB/run  correct True
+build/ref_blood    median 3.23s  range 3.16-3.85  peak RSS 324 MiB  swapped out 0 MiB/run  correct True
+== 1b cold, Python, 2 rounds
+build/bloodline_python median 53.32s  range 53.14-53.51  peak RSS 71 MiB  swapped out 183 MiB/run  correct True
+2026-12-30T10:04:42+05:30
+ 10:04:42 up 3 days,  3:23,  1 user,  load average: 14.04, 13.57, 11.07

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The full comparison of all versions, one program at a time. Takes about 12 minutes.
+# The full comparison of all versions, one program at a time. Takes about 14 minutes.
 cd "$(dirname "$0")/.." || exit 1
 fast=(blood c cpp rust zig d odin swift go csharp)
 bins() { printf 'build/bloodline_%s ' "$@"; }
@@ -17,6 +17,15 @@ echo "== 100m, 1 thread pinned, 7 rounds"
 python3 bench/one_thread.py data/100m.txt 100000000 7 $(bins "${fast[@]}")
 echo "== 1b cold, 5 rounds"
 python3 bench/cold.py data/1b.txt $hash 5 $(bins "${fast[@]}" java julia javascript) 2> /dev/null
+# Upstream's programs, when they have been built.
+if [ -x build/ref_blood ]; then
+    for file in 100m 10k_50m 10klong_20m; do
+        echo "== $file cached, against upstream, 15 rounds"
+        python3 bench/warm.py data/$file.txt 15 build/bloodline_blood build/ref_blood build/ref_c build/ref_rust
+    done
+    echo "== 1b cold, against upstream Blood, 5 rounds"
+    python3 bench/cold.py data/1b.txt $hash 5 build/bloodline_blood build/ref_blood
+fi
 echo "== 1b cold, Python, 2 rounds"
 python3 bench/cold.py data/1b.txt $hash 2 $(bins python)
 date -Is; uptime
