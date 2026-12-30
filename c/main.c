@@ -89,7 +89,7 @@ static void add_name(NameTable *t, const u8 *name, u64 len, Agg a) {
     if (!t->index) { t->slots = SLOTS; t->index = need(calloc(SLOTS, 4)); }
     u64 hash = len, w = 0;
     for (; w + 8 <= len; w += 8) { hash = (hash ^ load64(name + w)) * 0x9e3779b97f4a7c15; hash ^= hash >> 32; }
-    if (w < len) { u64 tail = 0; memcpy(&tail, name + w, len - w); hash = (hash ^ tail) * 0x9e3779b97f4a7c15; hash ^= hash >> 32; }
+    if (w < len) { u64 tail = 0; if (len >= 8) tail = load64(name + len - 8); else memcpy(&tail, name, len); hash = (hash ^ tail) * 0x9e3779b97f4a7c15; hash ^= hash >> 32; }
     u64 i = hash & SLOT_MASK;
     for (u32 n; (n = t->index[i]); i = (i + 1) & SLOT_MASK) {
         Name *r = &t->rows[n - 1];

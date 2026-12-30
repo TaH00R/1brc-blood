@@ -24,7 +24,108 @@ In this table and in "Final results", "upstream Blood", "C" and "Rust" are the t
 [anomalyco/blood](https://github.com/anomalyco/blood). The C and Rust ones use a simpler algorithm,
 so those columns compare programs, not languages. The next section compares languages.
 
-## Same algorithm in Blood, C and Rust
+## All 14 languages
+
+Every version uses the same blocks and row validation, passes the same tests and gives identical
+output. They fall into three groups, which should not be ranked against each other as if they ran
+the same code:
+
+- **Same algorithm:** Blood, C, C++, Rust, Zig, D, Odin, Swift, Go, C# and Julia run the same
+  eight-lane SIMD loop with the same tables, hash and seed search.
+- **Partly the same:** Java has the same tables, hash and eight cursors. It matches names with SIMD
+  but parses values one row at a time.
+- **Different inner loop:** JavaScript reads a byte at a time. Python pushes every per-row step into
+  C built-ins and uses processes instead of threads.
+
+Cached files, 12 threads, median ms from process start to exit. Compiled versions: 25 rounds.
+Java, Julia and JavaScript: 7 rounds. Python: 3 rounds.
+
+| Language | 100M rows, 413 stations | 50M rows, 10,000 stations | 20M rows, long names |
+|---|---:|---:|---:|
+| Blood | 77.2 | 134.4 | 184.4 |
+| C | 76.7 | 131.4 | 174.7 |
+| C++ | 84.5 | 151.8 | 195.9 |
+| Rust | 77.8 | 132.0 | 184.8 |
+| Zig | 79.3 | 132.5 | 189.2 |
+| D | 75.9 | 134.1 | 217.2 |
+| Odin | 76.2 | 136.0 | 209.8 |
+| Swift | 75.7 | 146.8 | 250.6 |
+| Go | 86.7 | 199.5 | 227.2 |
+| C# (compiled ahead of time) | 76.0 | 143.5 | 224.9 |
+| Julia | 256.0 | 356.6 | 441.7 |
+| Java | 622.3 | 900.9 | 1,365.0 |
+| JavaScript | 720.9 | 648.8 | 610.1 |
+| Python | 5,661 | 4,436 | 2,757 |
+
+1B rows with a cold cache (5 rounds, Python 2), and one pinned thread on 100M rows (7 rounds):
+
+| Language | 1B median | 1B range | Peak RSS | Instr/row | Cycles/row | Source lines |
+|---|---:|---:|---:|---:|---:|---:|
+| Blood | 4.19 s | 3.88-4.34 | 48 MiB | 47.6 | 15.1 | 725 |
+| C | 4.03 s | 3.67-4.55 | 59 MiB | 41.2 | 14.9 | 372 |
+| C++ | 4.06 s | 3.79-4.14 | 50 MiB | 45.7 | 14.6 | 404 |
+| Rust | 3.90 s | 3.77-4.21 | 46 MiB | 44.1 | 14.7 | 539 |
+| Zig | 3.53 s | 3.41-4.12 | 51 MiB | 46.9 | 14.2 | 502 |
+| D | 4.11 s | 3.65-4.61 | 52 MiB | 47.3 | 13.6 | 473 |
+| Odin | 3.79 s | 3.43-4.13 | 48 MiB | 39.9 | 14.7 | 496 |
+| Swift | 3.82 s | 3.50-4.48 | 55 MiB | 41.8 | 14.4 | 481 |
+| Go | 3.79 s | 3.45-4.34 | 51 MiB | 59.8 | 16.9 | 597 |
+| C# | 3.79 s | 3.68-4.38 | 50 MiB | 44.6 | 13.5 | 485 |
+| Julia | 4.30 s | 4.13-4.74 | 314 MiB | - | - | 520 |
+| Java | 6.09 s | 5.66-7.71 | 204 MiB | - | - | 404 |
+| JavaScript | 9.01 s | 8.44-10.30 | 193 MiB | - | - | 207 |
+| Python | 62.13 s | 62.11-62.15 | 70 MiB (largest process) | - | - | 161 |
+
+- **On the standard file, eight of the ten compiled versions are within 5% of each other**, Blood
+  among them. That is within noise. C++ and Go are about 10-15% behind the fastest.
+- **From disk the ten compiled versions tie.** Their ranges overlap because the SSD is the limit.
+  This session was slower than the earlier ones (Blood took 3.46-3.58 s then), so do not compare
+  its 1B times with the other sections.
+- **The other files separate them more.** C had the lowest median on both. Blood was 2% behind it
+  on 10,000 stations and 6% behind on long names.
+- **Julia, Java and JavaScript pay for start-up and JIT compilation**, which weighs heavily on
+  short runs. Julia starts from cached machine code, so it pays less.
+
+Raw output: [`results/2026-12-30-all-languages.txt`](results/2026-12-30-all-languages.txt).
+
+### Safety and special flags
+
+| Language | Toolchain | Notes |
+|---|---|---|
+| Blood | 0.0.26 | No `std.Unsafe` |
+| C, C++ | clang 23.1.7 | Unchecked |
+| Rust | 1.100.1 | `unsafe` in the scanning code |
+| Zig | 0.17.1 | `ReleaseFast`, no safety checks; the tests also pass in `ReleaseSafe` |
+| D | LDC 1.43.0 | `-release`, unchecked pointers in the scanning code |
+| Odin | dev-2026-12a | Unchecked pointers in the scanning code |
+| Swift | 6.4.4 | Unsafe pointers; AVX2 through the compiler's C intrinsics header |
+| Go | 1.27.5 | `unsafe` loads; SIMD needs `GOEXPERIMENT=simd` |
+| C# | .NET 11.0.1 | Native AOT, `unsafe` code, `mmap` called from libc |
+| Julia | 1.13.6 | LLVM instructions through `llvmcall`, raw pointers |
+| Java | Temurin 27.0.1.1 | No unsafe code: every access is checked. Vector API is an incubator module |
+| JavaScript | Node.js 26.15.0 | No SIMD in the language |
+| Python | CPython 3.14.10 | Standard library only |
+
+### What the ports needed
+
+| Language | Problem | Fix | Effect |
+|---|---|---|---|
+| Swift | Generic SIMD operators did not become vector instructions | Intrinsics in the hot loop | 100M: 4.15 s to 0.08 s |
+| Julia | Closures over reassigned variables were kept on the heap | A macro that expands the lanes | 100M: 17.2 s to 0.57 s |
+| Go | SSE code after AVX code ran slowly | Clear the upper register halves before library calls | Long names: 11.1 to 4.2 billion cycles |
+| Zig, D | LLVM packed cursor sums into vectors | 64-bit positions | 10M: 183 to 143 million cycles |
+| Rust | `contains` on bytes has no SIMD | Find ';' and newline in one pass | Long names: level with C and Blood |
+| Java | Vectors passed to a slow-path method were allocated for every row | Pass offsets instead | About 120 bytes per row to none |
+| D | GC arrays are not aligned enough for AVX2 | Aligned allocation | Fixed a crash |
+| JavaScript | Synchronous writes to a pipe could fail with `EAGAIN` | Stream the output | Fixed lost output |
+
+64-bit positions did not help Blood, C, C++, Rust or Odin, so those keep 32 bits.
+
+
+## Earlier three-language comparison
+
+This was measured before the other languages existed and before the Rust port was fixed, so the
+section above replaces it. It is kept as a record.
 
 `c/main.c` and `rust/main.rs` are ports of `blood/main.blood`: same blocks, tables, hash, seed
 search, eight-lane loop and row validation. All three produce identical output and pass the same
@@ -54,7 +155,7 @@ compare only within a row.
   sessions. One-thread cycles per row differ by less than 3%.
 - **With 10,000 stations** the sessions disagree: a tie in one, C 8% faster than Blood in the other.
 - **On long names Blood was fastest in both sessions**, 2-5% ahead of C and 14-17% ahead of Rust.
-  The cause of the Rust gap has not been investigated, so it may be the port and not the language.
+  The Rust gap turned out to be the port: a slow byte search, since fixed.
 - **From disk they tie**, because the SSD is the limit.
 - **Most of the gap to upstream's C and Rust programs was the algorithm, not the language.** They
   took about 134 ms on the standard file.
@@ -218,9 +319,11 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 ## Correctness
 
 - `tests/check.py` compares the solver with a separate Python implementation: 666 files, 329 of
-  them malformed, each at 1, 2 and 12 threads, with 0 failures. The C and Rust ports pass too.
-- The C port also passes under address and undefined-behaviour sanitizers (leak checks off, since
-  it leaves memory to be freed at exit), and the Rust port with debug assertions.
+  them malformed, each at 1, 2 and 12 threads, with 0 failures. All 14
+  versions pass the suite, with 180 to 882 files each: fewer for the ones that start slowly.
+- The C, C++ and Odin ports also pass with address sanitizers (leak checks off), Zig with safety
+  checks on, and Rust with debug assertions.
+- All 14 versions give the same output on the three cached files, and the published answer on 1B rows.
 - It covers empty files, missing final newlines, rounding ties, every value from -99.9 to 99.9,
   names of 1 to 100 bytes, 10,000 stations, rows on block edges and random corruption.
 - On the 10M, 100M and both 10,000-station files the output is identical to the C program's.
@@ -232,8 +335,9 @@ Reading only, no parsing, 100M file cached, 12 threads, average of 9 passes in o
 - The solver was tuned on this CPU. Not tested on AMD or ARM.
 - Names over 100 bytes are refused, as the challenge allows. Upstream accepts longer ones.
 - UTF-8 is not checked, and the file must not shrink during a run.
-- The C and Rust ports follow the Blood design and were not tuned further for their compilers.
-- Three languages, one author, one workload: this does not show which language is faster in general.
+- The design was tuned in Blood first. Each port then got a short tuning pass, not an equal effort.
+- One author, one workload: this does not show which language is faster in general.
+- Peak RSS for Python is its largest single process, not the total of all 12.
 
 ## Credit
 
@@ -244,14 +348,16 @@ search, lane passing, collision lookup and long-name table are this project's.
 ## Reproduce
 
 ```sh
-(cd blood && ~/.blood/bin/blood build bloodline.main --release -o ../build/bloodline)
-clang -O3 -march=x86-64-v3 -pthread c/main.c -o build/bloodline_c
-rustc --edition 2024 -O -C target-cpu=x86-64-v3 rust/main.rs -o build/bloodline_rust
-python3 tests/check.py build/bloodline    # also build/bloodline_c, build/bloodline_rust
-python3 bench/warm.py data/100m.txt 40 build/bloodline build/ref_blood build/ref_c build/ref_rust
-python3 bench/cold.py data/1b.txt 136eeb99f5bc39946b2d3a36ca8e4c18e436e7f98567f4724d91f3b1e2503533 5 build/bloodline
-python3 bench/one_thread.py data/100m.txt 100000000 9 build/bloodline
+./build.sh                    # all versions, or name some: ./build.sh blood c rust
+python3 tests/check.py build/bloodline_blood
+bench/all.sh                  # the full comparison, about 12 minutes
+python3 bench/warm.py data/100m.txt 40 build/bloodline_blood build/ref_blood build/ref_c build/ref_rust
 ```
 
+`build.sh` expects Blood in `~/.blood`, and clang, Rust, Go, Node.js and Python on the `PATH`. Zig,
+LDC, Odin, Swift, .NET, the JDK and Julia are the official archives, unpacked in `toolchains/zig`,
+`ldc`, `odin`, `swift`, `dotnet`, `jdk` and `julia`. On Arch-based systems Swift also needs
+`toolchains/lib/libncurses.so.6` linked to `/usr/lib/libncursesw.so.6`.
+
 `build/ref_*` are upstream's programs, built from the commit above with the flags in Setup.
-`build/` and `data/` are not in git.
+`build/`, `data/` and `toolchains/` are not in git.

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Published ahead of time for x86-64-v3. Without PublishAot the same code runs on the JIT. -->
+    <PublishAot Condition="'$(Jit)' != 'true'">true</PublishAot>
+    <IlcInstructionSet>x86-64-v3</IlcInstructionSet>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+</Project>

@@ -2,3 +2,6 @@ data/
 build/
 .blood/
 __pycache__/
+toolchains/
+csharp/bin/
+csharp/obj/

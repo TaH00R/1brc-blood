@@ -182,7 +182,9 @@ impl NameTable {
         let mut words = name.chunks_exact(8);
         for w in &mut words { hash = mix(hash, u64::from_le_bytes(w.try_into().unwrap())) }
         let rest = words.remainder();
-        if !rest.is_empty() {
+        if let (false, Some(w)) = (rest.is_empty(), name.last_chunk()) {
+            hash = mix(hash, u64::from_le_bytes(*w));
+        } else if !rest.is_empty() {
             let mut w = [0; 8];
             w[..rest.len()].copy_from_slice(rest);
             hash = mix(hash, u64::from_le_bytes(w));
@@ -243,14 +245,18 @@ impl Table {
             bump(&mut self.slots[i], (value + BIAS) as u32 | COUNT_ONE);
             return at + n + 1 + skip;
         }
-        let mut semi = at + 32;
-        let mut tail = first(load32(data, semi), b';');
-        while tail == 32 && semi - at <= NAME_MAX {
+        // One pass finds the ';' and any newline before it: `contains` has no SIMD for bytes.
+        let (mut semi, mut chunk) = (at, raw);
+        let bad = loop {
+            let (n, line) = (first(chunk, b';'), first(chunk, b'\n'));
+            if n < 32 || line < 32 || semi - at > NAME_MAX {
+                semi += n as usize;
+                break line < n;
+            }
             semi += 32;
-            tail = first(load32(data, semi), b';');
-        }
-        semi += tail as usize;
-        if semi - at > NAME_MAX || data[at..semi].contains(&b'\n') || !value_ok(load64(data, semi + 1)) {
+            chunk = load32(data, semi);
+        };
+        if bad || semi - at > NAME_MAX || !value_ok(load64(data, semi + 1)) {
             self.bad = true;
             return STOP;
         }
